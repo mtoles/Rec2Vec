@@ -48,6 +48,7 @@ from utils.distance_labels import (
 from utils.run_naming import build_output_dir, build_run_name
 from utils.training_plan import RETIRED_INFONCE_STYLES
 from utils.infonce_variants import ExperimentalInfoNCELoss, VARIANT_STYLES, PACKED_STYLES, pack_distance_labels
+from utils.count_infonce import COUNT_STYLE, CountInfoNCELoss, pack_count_labels
 
 # Which dataset column each query kind trains on.
 QUERY_COLUMNS = {
@@ -86,6 +87,7 @@ class TrainingStyle(Enum):
     INFONCE_DCL = "infonce-dcl"
     INFONCE_FP32 = "infonce-fp32"
     INFONCE_V3_FP32 = "infonce-v3-fp32"
+    INFONCE_OURS_V19 = "infonce-ours-v19"
     SIGLIP_V3 = "siglip-v3"
     OURS_MSE_REVERSED = "ours-mse-reversed"
     CLASSIC_MSE = "classic-mse"
@@ -455,7 +457,11 @@ def build_pair_dataset(dataset: Dataset, is_cosent: bool, tiered: bool = False,
 
 
 def build_loss(model: SentenceTransformer, training_style: str, easy_label: float | None = None,
-               batch_size: int | None = None):
+               batch_size: int | None = None, max_conditions: int | None = None):
+    if training_style == COUNT_STYLE:
+        if max_conditions is None:
+            raise ValueError('Count InfoNCE needs the maximum query condition count')
+        return CountInfoNCELoss(model, max_conditions)
     if training_style in VARIANT_STYLES:
         return ExperimentalInfoNCELoss(model, int(training_style.rsplit('v', 1)[1]))
     if training_style == TrainingStyle.INFONCE_DCL.value:
@@ -776,6 +782,14 @@ def main():
     if query_key not in dataset.column_names:
         raise ValueError(f"Requested query field '{query_key}' not found in columns: {dataset.column_names}")
 
+    if training_style == COUNT_STYLE:
+        if query_kind == 'original':
+            raise ValueError('Count InfoNCE requires the generated conjunctive query')
+        if any(key in config for key in ('V', 'easy_negative_value', 'distance_transform',
+                                         'distance_transform_alpha', 'unmeasured_negatives')):
+            raise ValueError('Count InfoNCE uses raw measured counts without distance transforms')
+        dataset = pack_count_labels(dataset, config['dataset'])
+
     dataset = dataset.rename_column(query_key, "anchor")
     for column in QUERY_COLUMNS.values():
         if column in dataset.column_names:
@@ -795,7 +809,10 @@ def main():
         else default_easy_negative_distance(DEFAULT_MAX_DISTANCE)
     )
 
-    if training_style in TRIPLET_STYLES:
+    if training_style == COUNT_STYLE:
+        dataset = dataset.select_columns(['anchor', 'positive', 'negative', 'label',
+                                          'negative_example_source', 'split'])
+    elif training_style in TRIPLET_STYLES:
         cols_to_keep = ["anchor", "positive", "negative"]
         for column in ["query_distance", "negative_example_source", "split"]:
             if column in dataset.column_names:
@@ -896,8 +913,12 @@ def main():
         config["distance_transform"] if "distance_transform" in config else DistanceTransform.LINEAR.value,
         float(config["distance_transform_alpha"]) if "distance_transform_alpha" in config else 5.0,
     )
+    max_conditions = (max(row[1] for row in train_dataset['label'])
+                      if training_style == COUNT_STYLE else None)
+    if training_style == COUNT_STYLE and any(row[1] > max_conditions for row in eval_dataset['label']):
+        raise ValueError('Validation query condition count exceeds the training support')
     loss = build_loss(model, training_style, easy_label=easy_label,
-                      batch_size=per_device_train_batch_size)
+                      batch_size=per_device_train_batch_size, max_conditions=max_conditions)
     gradient_accumulation_steps = train_config["global_batch_size"] // (per_device_train_batch_size * cuda_count)
     if per_device_train_batch_size * cuda_count * gradient_accumulation_steps != train_config["global_batch_size"]:
         raise ValueError(
@@ -988,6 +1009,10 @@ def main():
         train_phases=train_phases,
         image_hashes=image_hashes,
     )
+    if training_style == COUNT_STYLE and is_main_process:
+        os.makedirs(train_config['output_dir'], exist_ok=True)
+        with open(os.path.join(train_config['output_dir'], 'count_model_initial.json'), 'w') as handle:
+            json.dump(loss.count_model.metadata(), handle, indent=2)
     trainer.train()
 
     if is_main_process:
@@ -1002,6 +1027,11 @@ def main():
         # Save before evaluating: a crash in the val evaluation must not discard a
         # completed training run.
         model.save_pretrained(os.path.join(train_config["output_dir"], "final"))
+        if training_style == COUNT_STYLE:
+            torch.save(loss.count_model.state_dict(),
+                       os.path.join(train_config['output_dir'], 'final', 'count_model.pt'))
+            with open(os.path.join(train_config['output_dir'], 'final', 'count_model.json'), 'w') as handle:
+                json.dump(loss.count_model.metadata(), handle, indent=2)
         evaluate_model(
             model,
             raw_eval_dataset,

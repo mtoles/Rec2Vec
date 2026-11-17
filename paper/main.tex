@@ -3,7 +3,7 @@
 % @claude: make edits in red
 % @codex: make edits in green
 \documentclass{article} % For LaTeX2e
-\usepackage{iclr2026_conference,times}
+\usepackage{iclr2027_conference,times}
 
 \usepackage{hyperref}
 \usepackage{url}
@@ -81,12 +81,11 @@ Institution \\
 % \red{TODO: abstract.}
 
 As users refine search queries, especially in e-commerce, they tend to add requirements as conjunctions, making each query more specific than the last.
-Prior work has shown that embedding-based retrieval win-rate degrades as the number of conditions grows, motivating methods that remain robust under conjunctive queries, i.e., those composed of conditions using "and" and "not".
 One limitation in existing training paradigms is the binary training objective; hard negatives that subtly conflict with the query are considered just as incorrect as easy, obviously irrelevant negatives.
 To leverage the wasted information, we present the Graded Objective for Learning Distinctions, or \textsc{Gold} mining, a hard negative mining strategy that generates hard negatives with known violations of query conditions.
 Additionally, we contribute \textsc{Gold} reweighting, a loss function modification strategy that assigns partial credit to hard negatives that nearly satisfy the query.
 We demonstrate that both \textsc{Gold} mining and \textsc{Gold} reweighting are compatible with four common existing loss function families.
-Applying both improves, including achieving state-of-the-art recall.
+Applying both generally improves win rate and achieves state-of-the-art recall.
 Our theoretical analysis establishes that under reasonable assumptions, \textsc{Gold} Margin-MSE gains the guarantee that uniformly low loss on the objective implies approximate affine recoverability of attributes.
 
 
@@ -108,7 +107,7 @@ Such embeddings are often used in retrieval tasks, such as retrieval augmented g
 As users refine their queries, they tend to increase in specificity over time by filtering out more candidate results.
 Such user behavior is demonstrated in employee recruitment  \citep{kaya2023understanding}, web search \citep{jansen2007patterns}, and product search \citep{papenmeier2020modern}.
 \citet{hirsch2020query} find that over 50\% of queries on eBay occur during a reformulation session, with queries growing in length over time.
-These refined queries are often conjunctive: a result must satisfy every condition, including negated conditions \citep{merra2023improving}
+These refined queries are often conjunctive: a result must satisfy every condition, including negated conditions \citep{merra2023improving}.
 
 \begin{figure}[t]
     \centering
@@ -116,23 +115,22 @@ These refined queries are often conjunctive: a result must satisfy every conditi
     \caption{Text versus image retrieval recall.
     Unfilled and filled shapes indicate baselines and ours, respectively.
     Color indicates loss function.
+    Our \textsc{Gold} reweighting strategy achieves best overall performance applied to each loss function in most cases.
     }
     \label{fig:text-vs-image}
 \end{figure}
 
-However, bi-encoders are known to struggle with exactly the operations that such queries require.
+Bi-encoders are known to struggle with exactly the operations that such queries require.
 These include negation \citep{zhang2025excluir, weller2024nevir}, set operations \citep{malaviya-etal-2023-quest}, simultaneous constraint satisfaction \citep{lu2025multiconir, killingback2025benchmarking}, and attribute binding \citep{yuksekgonul2022and}.
 We hypothesize that user query behavior may suffer from a chicken-and-egg problem; users do not use complex queries because they expect models to fail, while practitioners underprioritize complex queries because they do not appear in user data.
 
 
-Although dataset such as Amazon ESCI \citep{reddy2022shopping} and WANDS \citep{chen2022wands} includes simple multi-attribute queries, they offers limited coverage of complex conjunctions, motivating our dataset’s systematic construction of queries combining multiple required and forbidden attributes.
-Thus, we identify dense retrieval for conjunctive queries as understudied across three axes: data, methods, and evaluations.
-Specifically, we concentrate on improving conjunctive queries --- those seeking documents that \emph{have} attributes a, b, c ... and \emph{do not have} attributes x, y, z, .... 
+Although datasets such as Amazon ESCI \citep{reddy2022shopping} and WANDS \citep{chen2022wands} include simple multi-attribute queries, they offer limited coverage of complex conjunctions. %, motivating our dataset’s systematic construction of queries combining multiple required and forbidden attributes.
+% Thus, we identify dense retrieval for conjunctive queries as understudied across three axes: data, methods, and evaluations.
+Thus, we concentrate on improving conjunctive queries --- those seeking documents that \emph{have} attributes a, b, c ... and \emph{do not have} attributes x, y, z, .... 
 This focus is further grounded in patterns in user queries and the design of pre-existing non-embedding search systems.
 For example, the conjunctive filtering paradigm already exists in product search in the form of attribute filters on e-commerce sites, such as ``screen size $\geq 38$ cm'' for laptops.
-% Users find such categories useful both in searching for and understanding products. 
 Unfortunately, attribute ontologies or SQL-style schemas are usually fixed, failing when a user desires a product with or without a novel attribute.
-As a result, natural language search systems, such as dense retrieval, tend to be better suited for the long tail of highly specific queries.
 
 
 
@@ -169,7 +167,7 @@ Finally, we show that an embedding of fixed length $d$ can represent exponential
 Dense bi-encoders enable efficient first-stage retrieval by mapping queries and candidates into a shared embedding space~\citep{reimers-gurevych-2019-sentence,karpukhin-etal-2020-dense}.
 % Their effectiveness, however, depends strongly on the selection and supervision of negative examples.
 Methods such as ANCE and RocketQA improve training by retrieving challenging negatives, sharing negatives across batches, or denoising mined candidates~\citep{xiong2020approximate,qu-etal-2021-rocketqa}.
-Other approaches move beyond uniform positive--negative separation by distilling continuous teacher-score differences, as in Margin-MSE and TAS-Balanced~\citep{hofstatter2020improving,hofstatter2021tas}, or by using relevance- and attribute-dependent margins in metric-learning objectives~\citep{zhou2020ladder,Jeong_2021_ICCV,Zhao2019}.
+Other approaches move beyond uniform positive--negative separation by distilling continuous teacher-score differences, as in Margin-MSE and TAS-Balanced~\citep{hofstatter2020improving,hofstatter2021tas}, or by using relevance- and attribute-dependent margins in metric-learning objectives~\citep{zhou2020ladder,Jeong_2021_ICCV,zhao2019weakly}.
 Our work builds on these by using hard negatives with known attribute violations to provide graded supervision for standard dense-retrieval losses.
 % \red{todo: discuss ColBERTv2 KL distillation over mined candidates (https://arxiv.org/abs/2112.01488), BGE/C-Pack rank-window ANN mining (https://arxiv.org/abs/2309.07597), NV-Retriever positive-aware negative filtering (https://arxiv.org/abs/2407.15831)}
 % These methods demonstrate the value of informative negatives and graded training signals, but generally derive the degree of separation from teacher scores, relevance labels, or broad semantic relationships.
@@ -182,7 +180,7 @@ Prior product search methods address the problem of compositional requirements t
 A related line of work studies logical composition in dense retrieval.
 QUEST considers natural-language queries representing set operations, while BoolQuestions examines conjunction, disjunction, and exclusion through Boolean-aware training and query decomposition~\citep{malaviya-etal-2023-quest,zhang-etal-2024-boolquestions}.
 Logical query-embedding methods such as BetaE and ConE instead construct geometric representations that directly support logical operators~\citep{NEURIPS2020_e43739bb,NEURIPS2021_a0160709}.
-NevIR shows that bi-encoders are often insensitive to negated meaning, while product-search systems have mitigated related failures through explicit detection and filtering of prohibited attributes~\citep{weller-etal-2024-nevir,Merra2023}.
+NevIR shows that bi-encoders are often insensitive to negated meaning, while product-search systems have mitigated related failures through explicit detection and filtering of prohibited attributes~\citep{weller2024nevir}.
 In the multimodal domain, the CIRR benchmark and methods such as CLIP4CIR study retrieval from queries that combine a reference image with a textual modification~\citep{pmlr-v139-radford21a,Liu_2021_ICCV,Baldrati_2022_CVPR}.
 % More recent approaches introduce supervision specifically for negation and fine-grained composition.
 CoN-CLIP and NegationCLIP improve sensitivity to negated concepts, while CoLLM uses LLM-generated triplets for composed image retrieval~\citep{Singh_2025_WACV,Park_2025_ICCV,Huynh_2025_CVPR}.
@@ -236,7 +234,7 @@ We seek to evaluate models on a test dataset containing query-document pairs whe
 We target two domains, e-commerce products and images, to demonstrate the multimodal capabilities of our system.
 For e-commerce, we choose the ESCI corpus of Amazon products \citep{reddy2022shopping} due to its large size.
 For images, we choose the DeepFashion In-Shop dataset because it contains images with subtle but objectively differing attributes.
-{Table~\ref{tab:datasets} summarizes both datasets.
+Table~\ref{tab:datasets} summarizes both datasets.
 
 \begin{table}[t]
 \centering
@@ -323,7 +321,7 @@ We design our experiments such that each model sees each training triple once pe
 We train every model for one epoch with 32 rows per forward pass and 4 forward passes per optimizer step.
 Pairwise MSE emits two pairs per triple.
 % We train baseline models using hyperparameters listed in Section \ref{sec:model-details}, concluding that InfoNCE is the strongest.
-To study the NV-Retriever baseline, we perform a seach across NV-Retriever mining paramters described in Appendix~\ref{app:nv-sweep}.
+To study the NV-Retriever baseline, we perform a search across NV-Retriever mining parameters described in Appendix~\ref{app:nv-sweep}.
 
 % \red{To further strengthen our baseline, we adopt the positive-aware hard negative mining of NV-Retriever \citep{moreira2024nv}, which the survey of \citet{wischounig2026negative} classifies under false-negative filtering and which underlies the top retrieval model on the MTEB leaderboard in their Table 5 \textcolor{orange}{(cite NV-Embed-v2)}, and apply it to InfoNCE.}
 % We choose the best of $n=8$ hyperparameter combinations based on a grid search \red{(Appendix \ref{??})}.
@@ -488,7 +486,7 @@ For a document set $S \subseteq D$ and tolerance $\epsilon>0$, we say a feature 
 
 for all $\ell \in S$.
 
-We show in Theorem~\ref{thm:forward}, affine recoverability of attributes permits low \textsc{Gold}-reweighted Margin-MSE loss.
+We show in Theorem~\ref{thm:forward}, affine recoverability of attributes permits low \textsc{Gold} reweighting Margin-MSE loss.
 Conversely, uniformly low loss across all positive--negative comparisons for two queries differing by one condition, each with nonempty positive and negative sets, implies approximate affine recovery of that condition's attribute (Theorem~\ref{thm:back}).
 The intuition behind these proofs is that under low loss conditions, the query vector must act as a linear probe for each attribute simultaneously, effectively "counting" the number of satisfied conditions.
 We illustrate an idealized example of the embedding space in Figure~\ref{fig:embedding}.
@@ -504,7 +502,7 @@ We optimize with AdamW \citep{loshchilov2017decoupled} using a learning rate $2 
 For text, we exclude all target products in the combined human annotation set from training and validation, including their use as negative documents.
 
 For \textsc{Gold} models, we sweep $V \in \{10,20,40,80\}$ for InfoNCE and SigLIP, and $V \in \{20,40,80\}$ with $\eta \in \{10,20,40\}$ training regimes using $\eta$, selecting settings on the validation set.
-Baseline, NV-Retriever, and \textsc{Gold} mined models do not use $V$.
+Baseline, NV-Retriever, and \textsc{Gold} mining models do not use $V$.
 Note that $V$ does not carry precisely the same meaning across \textsc{Gold} loss functions.
 For graded InfoNCE, validation selects $V=20$ in both modalities.
 % \darkgreen{For ungraded Margin-MSE, we sweep the same $V$ and $\eta$ grid separately for Baseline, NV-Retriever, and \textsc{Gold} negatives, selecting each setting on validation.}
@@ -533,8 +531,13 @@ On the larger Main test set, applying both \textsc{Gold} mining and \textsc{Gold
 Overall recall is stratified by loss function, with InfoNCE ranking highest on both modalities, both for our proposed methods and baselines.
 % \darkgreen{NV-Retriever increases text recall for three of four losses, whereas \textsc{Gold} mining alone reduces text recall; image results are also loss dependent.}
 \textsc{Gold} mining alone slightly improves recall on images, but reduces recall on text.
-\textsc{Gold} mining + reweighting, however, generally performs better than NV-Retreiver across modalities, improving recall in the two strongest loss functions on text and all four on images.
+\textsc{Gold} mining + reweighting, however, generally performs better than NV-Retriever across modalities, improving recall in the two strongest loss functions on text and all four on images.
 Overall, the strongest strategy for text recall is InfoNCE with \textsc{Gold} mining + reweighting, though the improvement is not statistically significant in all cases (Table~\ref{tab:significance}).
+
+\textcolor{red}{On the new 50/50 mixed candidate corpus, reweighting improves recall over GOLD mining for all four text losses (one-sided uncorrected $p=.035$ for InfoNCE and $p<.001$ for the other three), and for image SigLIP ($p=.004$), Margin-MSE ($p=.038$), and CoSENT ($p=.002$), but not image InfoNCE ($p=.785$; Tables~\ref{tab:paired-significance-recall-text}--\ref{tab:paired-significance-recall-multimodal}).
+These are tests of the three-seed mean; text InfoNCE and the three positive image comparisons do not pass $p<.05$ for every individual matched seed pairing.
+The balanced nDCG point estimates decrease after reweighting for all eight loss/modality combinations; their one-sided improvement tests are reported separately in Tables~\ref{tab:paired-significance-ndcg-text}--\ref{tab:paired-significance-ndcg-multimodal}.}
+
 The strongest strategy for image recall is InfoNCE with \textsc{Gold} mining only, though adding \textsc{Gold} reweighting achieves almost identical recall.
 % \darkgreen{\textsc{Gold} mining exceeds NV-Retriever recall for InfoNCE in both modalities and for all four losses on images.}
 % \darkgreen{After applying \textsc{Gold} reweighting, our method surpasses both Baseline and NV-Retriever in six of eight loss function--modality pairs on Main dataset queries.}
@@ -548,7 +551,7 @@ This result follows directly from \textsc{Gold} reweighting penalizing errors in
 Thus, the application of \textsc{Gold} reweighting, and in particular the $V$ scale, should be considered in the context of the dataset.
 Datasets containing more hard negatives per query may benefit more from \textsc{Gold} mining, whereas requiring maximum recall will benefit more from \textsc{Gold} reweighting.
 
-We see in Figure~\ref{fig:infonce-condition-counts} that InfoNCE accuracy for both \textsc{Gold} mined + reweighted and the random baseline is positively correlated with the number of positive (required) attributes in both modalities.
+We see in Figure~\ref{fig:infonce-condition-counts} that InfoNCE accuracy for \textsc{Gold} mining + reweighting is positively correlated with the number of positive (required) attributes in both modalities.
 However, accuracy appears to be largely uncorrelated with the number of negative (forbidden) attributes.
 The correlation with required attributes in conjunctive queries is unsurprising given that keyword or synonym overlap between queries and positive documents is tightly correlated with the number of conditional queries.
 The lack of correlation with forbidden attributes suggests that overall, embedding models neither induce false positives out of documents containing those attributes nor contribute to magnifying positive documents in the way that required attributes do.
@@ -582,14 +585,14 @@ Furthermore, human queries are shorter on average than synthetic queries.
         \input{figs/human_synthetic_correlations.tex}
     \end{minipage}
     \caption{Main (synthetic) versus human recall for text (Recall@5, left) and images (Recall@20, center), with correlation statistics.
-    Each plot includes all 48 model sseds; colors and markers follow Figure~\ref{fig:text-vs-image}, and dashed lines show linear fits.}
+    Each plot includes all 48 model seeds; colors and markers follow Figure~\ref{fig:text-vs-image}, and dashed lines show linear fits.}
     \label{fig:human-synthetic-correlation}
 \end{figure}
 
 \begin{figure}[t]
     \centering
     \includegraphics[width=\linewidth]{figs/infonce_condition_counts.pdf}
-    \caption{InfoNCE by required and forbidden query condition count. Models achieve higher recall and win rate as the number of required conditions increases. The number of forbidden conditions is negatively correlated with win rate but uncorrelated with recall. Other loss functions and strategies show identical trends.}
+    \caption{InfoNCE \textsc{Gold} mining and reweighting recall and win rate by required and forbidden query condition count. Models achieve higher recall and win rate as the number of required conditions increases. The number of forbidden conditions is negatively correlated with win rate but uncorrelated with recall. Other loss functions and strategies show identical trends.}
     \label{fig:infonce-condition-counts}
 \end{figure}
 
@@ -604,11 +607,18 @@ When combined with \textsc{Gold} mining, reweighting beats the strongest baselin
 % Keep the results figures within Results and Discussion.
 \FloatBarrier
 
+\subsection*{AI use statement}
+
+In this work, we used generative AI tools to: generate synthetic datasets, formulate mathematical claims, provide critical ingredients for proving mathematical claims, assist in writing of proofs, propose or refine hypotheses, design and provide feedback on research methodology and experiments, implement methods, support qualitative and thematic data analysis, create figures, draft parts of this paper, summarize existing literature, discover research topics, search for information, edit this paper, identify relevant literature, and to yell at when frustrated. 
+
+We have not used generative AI tools for cleaning and reformatting the dataset except where described in this paper, and translation is not applicable to this work. We have reviewed all AI-assisted work. LLM-written code was proofread and tested with unit and sanity tests. LLM-written text was proofread by 2-4 authors. We take responsibility for the final content of this work, including text, claims or artifacts produced with the aid of generative AI.
+
+
 
 
 
 \bibliography{related-work}
-\bibliographystyle{iclr2026_conference}
+\bibliographystyle{iclr2027_conference}
 
 \appendix
 \raggedbottom
@@ -816,8 +826,18 @@ The two added coordinates change this by an additive constant, so $d=d_0+2=O(k'^
 \label{tab:main-results}
 \end{table}
 
+
+\begin{table}[H]
+\ContinuedFloat
+\centering
+\input{figs/paired_recall_table.tex}
+\caption{\textcolor{red}{Continuation: new full-corpus recall under GOLD-selected, baseline-selected and fixed 50/50 mixed candidate pools, for all models and strategies. Every pool contains the eligible queries' original positives and random easy candidates. The mixed pool adds the GOLD candidate for exactly half the queries and the baseline alternative for the remainder before document deduplication; its recall is measured directly. All models share the same 1,334 text queries and 1,376 image queries, with two ineligible image queries excluded as in Table~\ref{tab:graded-ndcg}. Relevant documents are the original judged positives plus each query's zero-violation baseline alternative wherever it is present in the candidate pool; all other documents retain the original nonrelevant/unjudged treatment. Baseline violations use the same attribute judgments as Table~\ref{tab:graded-ndcg}. The original Main/Human results above are unchanged. Values are three-seed means and ranges; untrained checkpoints have no seed range. Bold and underline follow the preceding panel.}}
+\label{tab:paired-recall}
+\end{table}
+
 \begin{table}[H]
 \centering
+\color{black}
 \input{figs/significance_table.tex}
 \caption{Paired permutation tests for the differences Figure~\ref{fig:text-vs-image} argues about: $A - B$ in recall at each modality's cutoff, with each group represented by the mean of $n=3$ seeds, on the same queries as Table~\ref{tab:main-results}.
 The null distribution flips the sign of each positive product's per-query differences (text test queries share products; image and human queries are one per product); $p$ is the one-sided $p$-value for the hypothesis that $A$ is better than $B$, over 10{,}000 Monte Carlo flips with the add-one correction.
@@ -825,10 +845,49 @@ Bold is $p < 0.05$.}
 \label{tab:significance}
 \end{table}
 
+\begin{table}[H]
+\ContinuedFloat
+\centering
+\input{figs/paired_significance_recall_text.tex}
+\caption{\textcolor{red}{Continuation: Text Recall@5 on the new candidate conditions. Each cell gives $A-B$ and its uncorrected one-sided $p$-value for the hypothesis that $A$ is better than $B$, matching the original black panel. Groups are averaged over the three trained seeds before differencing, conditional on those checkpoints. The test uses 10,000 product-cluster sign flips, random seed 0 and the add-one correction, on the same 1,334 text queries as the new metric panels. Queries sharing an original positive product are flipped together. Bold is $p<0.05$, without multiple-comparison adjustment. The 50/50 column uses the fixed mixed candidate corpus. Original p-values remain unchanged in black.}}
+\label{tab:paired-significance-recall-text}
+\end{table}
+
+\begin{table}[H]
+\ContinuedFloat
+\centering
+\input{figs/paired_significance_recall_multimodal.tex}
+\caption{\textcolor{red}{Continuation: Image Recall@20 on the new candidate conditions. Each cell gives $A-B$ and its uncorrected one-sided $p$-value for the hypothesis that $A$ is better than $B$, matching the original black panel. Groups are averaged over the three trained seeds before differencing, conditional on those checkpoints. The test uses 10,000 product-cluster sign flips, random seed 0 and the add-one correction, on the same 1,376 image queries as the new metric panels. Queries sharing an original positive product are flipped together. Bold is $p<0.05$, without multiple-comparison adjustment. The 50/50 column uses the fixed mixed candidate corpus. Original p-values remain unchanged in black.}}
+\label{tab:paired-significance-recall-multimodal}
+\end{table}
+
+\begin{table}[H]
+\ContinuedFloat
+\centering
+\input{figs/paired_significance_ndcg_text.tex}
+\caption{\textcolor{red}{Continuation: Text nDCG@2 on the new candidate conditions. Each cell gives $A-B$ and its uncorrected one-sided $p$-value for the hypothesis that $A$ is better than $B$, matching the original black panel. Groups are averaged over the three trained seeds before differencing, conditional on those checkpoints. The test uses 10,000 product-cluster sign flips, random seed 0 and the add-one correction, on the same 1,334 text queries as the new metric panels. Queries sharing an original positive product are flipped together. Bold is $p<0.05$, without multiple-comparison adjustment. The 50/50 column uses the per-query average of the two paired nDCG scores. Original p-values remain unchanged in black.}}
+\label{tab:paired-significance-ndcg-text}
+\end{table}
+
+\begin{table}[H]
+\ContinuedFloat
+\centering
+\input{figs/paired_significance_ndcg_multimodal.tex}
+\caption{\textcolor{red}{Continuation: Image nDCG@2 on the new candidate conditions. Each cell gives $A-B$ and its uncorrected one-sided $p$-value for the hypothesis that $A$ is better than $B$, matching the original black panel. Groups are averaged over the three trained seeds before differencing, conditional on those checkpoints. The test uses 10,000 product-cluster sign flips, random seed 0 and the add-one correction, on the same 1,376 image queries as the new metric panels. Queries sharing an original positive product are flipped together. Bold is $p<0.05$, without multiple-comparison adjustment. The 50/50 column uses the per-query average of the two paired nDCG scores. Original p-values remain unchanged in black.}}
+\label{tab:paired-significance-ndcg-multimodal}
+\end{table}
+
+\begin{table}[H]
+\centering
+\input{figs/graded_ndcg_table.tex}
+\caption{\textcolor{red}{Paired graded nDCG@2 for all main models and strategies, evaluated against both the GOLD construction negative and an independently selected baseline alternative for each query. The 50/50 column averages these two nDCG scores per query. All columns use the same 1,334 text queries and 1,376 image queries; two image queries lack a distinct same-category alternative and are excluded from every model. Queries remain GOLD-generated. Positive gain is $1$ and negative gain is $1-d/V_{\mathrm{eval}}$, using linear gains, logarithmic discounts, and tie-averaged DCG; $V_{\mathrm{eval}}$ counts the query's stated conditions and differs from training $V$. Baseline violation counts are judged per attribute by Gemini 2.5 Flash at temperature 0, with unstated or undeterminable attributes treated as absent, following the existing labeling pipeline. Zero-violation alternatives receive gain 1. Results are means over triples and three training seeds, with seed minima and maxima in brackets; untrained checkpoints have no seed range. Bold marks the best value in each modality/source column; underline marks the best within each loss family, using unrounded means. This is paired discrimination, not full-corpus retrieval nDCG.}}
+\label{tab:graded-ndcg}
+\end{table}
+
 \section{Loss Functions}
 \label{app:loss-functions}
 
-InfoNCE \citep{oord2018representation} treats every document in a batch of $B$ triples as a candidate for every query and is defined as
+InfoNCE \citep{oord2019representationlearningcontrastivepredictive} treats every document in a batch of $B$ triples as a candidate for every query and is defined as
 
 \begin{equation}
     \label{eq:trad-infonce}
