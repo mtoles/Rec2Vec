@@ -1,0 +1,38 @@
+--- train.py
++++ train.py
+@@ -48,6 +48,9 @@
+ from utils.run_naming import build_output_dir, build_run_name
+ from utils.training_plan import RETIRED_INFONCE_STYLES
+ from utils.infonce_variants import ExperimentalInfoNCELoss, VARIANT_STYLES, PACKED_STYLES, pack_distance_labels
++from utils.clean_infonce_variants import CleanInfoNCELoss, CLEAN_VARIANT_STYLES, CLEAN_PACKED_STYLES
++
++PACKED_STYLES = PACKED_STYLES + CLEAN_PACKED_STYLES
+ 
+ # Which dataset column each query kind trains on.
+ QUERY_COLUMNS = {
+@@ -83,6 +86,15 @@
+     INFONCE_OURS_V8 = "infonce-ours-v8"
+     INFONCE_OURS_V9 = "infonce-ours-v9"
+     INFONCE_OURS_V10 = "infonce-ours-v10"
++    INFONCE_OURS_V11 = "infonce-ours-v11"
++    INFONCE_OURS_V12 = "infonce-ours-v12"
++    INFONCE_OURS_V13 = "infonce-ours-v13"
++    INFONCE_OURS_V14 = "infonce-ours-v14"
++    INFONCE_OURS_V15 = "infonce-ours-v15"
++    INFONCE_OURS_V16 = "infonce-ours-v16"
++    INFONCE_OURS_V17 = "infonce-ours-v17"
++    INFONCE_OURS_V18 = "infonce-ours-v18"
++    INFONCE_PAIRWISE = "infonce-pairwise"
+     INFONCE_DCL = "infonce-dcl"
+     INFONCE_FP32 = "infonce-fp32"
+     INFONCE_V3_FP32 = "infonce-v3-fp32"
+@@ -456,6 +468,9 @@
+ 
+ def build_loss(model: SentenceTransformer, training_style: str, easy_label: float | None = None,
+                batch_size: int | None = None):
++    if training_style in CLEAN_PACKED_STYLES:
++        variant = int(training_style.rsplit("v", 1)[1]) if training_style in CLEAN_VARIANT_STYLES else "pairwise"
++        return CleanInfoNCELoss(model, variant)
+     if training_style in VARIANT_STYLES:
+         return ExperimentalInfoNCELoss(model, int(training_style.rsplit('v', 1)[1]))
+     if training_style == TrainingStyle.INFONCE_DCL.value:

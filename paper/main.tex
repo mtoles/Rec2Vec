@@ -305,7 +305,7 @@ We use these query-document pairs to validate that models trained on Main data g
 \label{sec:methods}
 
 Numerous training objectives have been proposed for dense retrieval.
-We choose Margin-MSE \citep{hofstatter2020improving}, CoSENT \citep{huang2024cosent}, SigLIP \citep{tschannen2025siglip}, and InfoNCE \citep{oord2019representationlearningcontrastivepredictive} as our target loss functions based on their applicability to triple-supervised training and coverage of high-level loss strategy families.
+We choose Margin-MSE \citep{hofstatter2020improving}, CoSENT \citep{huang2024cosent}, SigLIP \textcolor{red}{\citep{zhai2023sigmoid}}, and InfoNCE \citep{oord2019representationlearningcontrastivepredictive} as our target loss functions based on their applicability to triple-supervised training and coverage of high-level loss strategy families.
 Margin-MSE regresses query-document pairs onto a fixed margin; CoSENT ranks pairs ordinally; SigLIP classifies in-batch pairs independently; InfoNCE scores each in-batch candidate against the others using a softmax function.
 We include their definitions in Appendix \ref{app:loss-functions} for reference.
 Because batch size affects CoSENT, SigLIP, and InfoNCE training dynamics through pairwise in-batch comparisons, we hold batch size constant across all runs.

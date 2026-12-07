@@ -45,10 +45,19 @@ from utils.graded_losses import (
 from utils.distance_labels import (
     DEFAULT_MAX_DISTANCE, MINED_NEGATIVE_SOURCE, default_easy_negative_distance, to_training_labels,
 )
-from utils.run_naming import build_output_dir, build_run_name
+from utils.run_naming import build_output_dir, build_run_name, parse_normalizer
 from utils.training_plan import RETIRED_INFONCE_STYLES
 from utils.infonce_variants import ExperimentalInfoNCELoss, VARIANT_STYLES, PACKED_STYLES, pack_distance_labels
 from utils.count_infonce import COUNT_STYLE, CountInfoNCELoss, pack_count_labels
+from utils.distance_ablation import FLAG_BASES, GRADED_COSENT, V18_STYLE, FixedHardDistanceLoss
+from utils.clean_infonce_variants import CleanInfoNCELoss
+from utils.alpha_infonce import ALPHA_STYLE, AlphaInfoNCELoss
+from utils.signed_v12 import SIGNED_STYLE, SignedV12Loss, pack_raw_distance_labels
+from utils.signed_v12_bf16 import (
+    SCALED_STYLE, SCALED_BASELINE_STYLE, GRADED_STYLES as BF16_GRADED_STYLES,
+    BASELINE_STYLES as BF16_BASELINE_STYLES, BF16V12Loss,
+)
+from utils.inbatch_control import INBATCH_STYLE, InBatchInfoNCELoss
 
 # Which dataset column each query kind trains on.
 QUERY_COLUMNS = {
@@ -66,10 +75,22 @@ DEFAULT_MODELS = {
 class TrainingStyle(Enum):
     BASELINE_TRIPLET = "baseline-triplet"
     INFONCE = "infonce"
+    INFONCE_ALPHA = "infonce-alpha"
+    INFONCE_V12_SIGNED = "infonce-v12-signed"
+    INFONCE_V12_UNIT_BF16 = "infonce-v12-unit-bf16"
+    INFONCE_2B_UNIT_BF16 = "infonce-2b-unit-bf16"
+    INFONCE_V12_S20_BF16 = "infonce-v12-s20-bf16"
+    INFONCE_2B_S20_BF16 = "infonce-2b-s20-bf16"
+    INFONCE_INBATCH_FP32 = "infonce-inbatch-fp32"
     INFONCE_MINED = "infonce-mined"
     SIGLIP_MINED = "siglip-mined"
     COSENT = "cosent"
     OURS_COSENT = "ours-cosent"
+    COSENT_GRADED = "cosent-graded"
+    INFONCE_OURS_V18 = "infonce-ours-v18"
+    INFONCE_V18_FLAG = "infonce-v18-flag"
+    MSE_FLAG = "mse-flag"
+    SIGLIP_FLAG = "siglip-flag"
     OURS_MSE = "ours-mse"
     OURS_MSE_BATCHED = "ours-mse-batched"
     MSE_MINED = "mse-mined"
@@ -95,6 +116,8 @@ class TrainingStyle(Enum):
 
 
 TRIPLET_STYLES = (
+    *BF16_BASELINE_STYLES,
+    INBATCH_STYLE,
     TrainingStyle.BASELINE_TRIPLET.value,
     TrainingStyle.INFONCE_DCL.value,
     TrainingStyle.INFONCE_FP32.value,
@@ -103,9 +126,14 @@ TRIPLET_STYLES = (
     TrainingStyle.SIGLIP_MINED.value,
     TrainingStyle.COSENT.value,
     TrainingStyle.OURS_COSENT.value,
+    GRADED_COSENT,
     TrainingStyle.MSE.value,
 )
 LABELED_STYLES = (
+    *BF16_GRADED_STYLES,
+    SIGNED_STYLE,
+    ALPHA_STYLE,
+    *FLAG_BASES, V18_STYLE,
     *PACKED_STYLES,
     TrainingStyle.OURS_MSE.value,
     TrainingStyle.OURS_MSE_BATCHED.value,
@@ -119,7 +147,7 @@ LABELED_STYLES = (
     TrainingStyle.CLASSIC_MSE.value,
 )
 PAIR_STYLES = (TrainingStyle.CLASSIC_MSE.value, TrainingStyle.COSENT.value,
-               TrainingStyle.OURS_COSENT.value, TrainingStyle.MSE.value)
+               TrainingStyle.OURS_COSENT.value, TrainingStyle.MSE.value, GRADED_COSENT)
 
 
 # ---------------------------------------------------------------------------
@@ -415,7 +443,7 @@ def select_query_fraction(dataset: Dataset, fraction: float, seed: int, split_na
 
 
 def build_pair_dataset(dataset: Dataset, is_cosent: bool, tiered: bool = False,
-                       binary: bool = False) -> Dataset:
+                       binary: bool = False, graded: bool = False) -> Dataset:
     """(anchor, positive, negative[, label]) rows -> (sentence_A, sentence_B, label) pairs.
 
     Negative labels by style. cosent: 0 for every negative, so only the positive/negative
@@ -434,7 +462,14 @@ def build_pair_dataset(dataset: Dataset, is_cosent: bool, tiered: bool = False,
     def to_pairs(batch):
         n = len(batch["anchor"])
         sources = batch["negative_example_source"]
-        if tiered:
+        if graded:
+            distances = batch['query_distance']
+            if any(d is None or not 1 <= d <= DEFAULT_MAX_DISTANCE
+                   for d, source in zip(distances, sources) if source != 'random'):
+                raise ValueError('Graded CoSENT requires measured distances in 1..max_distance')
+            neg_labels = [0.0 if source == 'random' else DEFAULT_MAX_DISTANCE + 1 - d
+                          for d, source in zip(distances, sources)]
+        elif tiered:
             neg_labels = [0.0 if source == "random" else 0.5 for source in sources]
         elif is_cosent or binary:
             neg_labels = [0.0] * n
@@ -447,7 +482,7 @@ def build_pair_dataset(dataset: Dataset, is_cosent: bool, tiered: bool = False,
             if not (dedup_positive and source == "random"):
                 anchors.append(anchor)
                 others.append(positive)
-                labels.append(1.0)
+                labels.append(float(DEFAULT_MAX_DISTANCE + 1) if graded else 1.0)
             anchors.append(anchor)
             others.append(negative)
             labels.append(neg_label)
@@ -457,7 +492,29 @@ def build_pair_dataset(dataset: Dataset, is_cosent: bool, tiered: bool = False,
 
 
 def build_loss(model: SentenceTransformer, training_style: str, easy_label: float | None = None,
-               batch_size: int | None = None, max_conditions: int | None = None):
+               batch_size: int | None = None, max_conditions: int | None = None,
+               hard_label: float | None = None, alpha: float = 1.0,
+               variant: int | None = None, mean_distance: float | None = None,
+               normalizer: float | None = None):
+    if training_style in (*BF16_GRADED_STYLES, *BF16_BASELINE_STYLES):
+        return BF16V12Loss(model, alpha=alpha, V=normalizer,
+                           baseline=training_style in BF16_BASELINE_STYLES,
+                           scale=20.0 if training_style in (SCALED_STYLE, SCALED_BASELINE_STYLE) else 1.0)
+    if training_style == SIGNED_STYLE:
+        return SignedV12Loss(model, alpha, normalizer)
+    if training_style == INBATCH_STYLE:
+        return InBatchInfoNCELoss(model)
+    if training_style == ALPHA_STYLE:
+        return AlphaInfoNCELoss(model, variant, alpha, mean_distance)
+    if training_style in FLAG_BASES:
+        if hard_label is None:
+            raise ValueError('Hard/easy controls require a fixed hard label')
+        base = build_loss(model, FLAG_BASES[training_style], easy_label, batch_size)
+        return FixedHardDistanceLoss(base, hard_label, packed=training_style == 'infonce-v18-flag')
+    if training_style == V18_STYLE:
+        return CleanInfoNCELoss(model, 18)
+    if training_style == GRADED_COSENT:
+        return losses.CoSENTLoss(model=model)
     if training_style == COUNT_STYLE:
         if max_conditions is None:
             raise ValueError('Count InfoNCE needs the maximum query condition count')
@@ -559,7 +616,10 @@ def parse_args() -> argparse.Namespace:
                         help="graded styles: what to do with a retrieval-mined negative whose "
                              "query_distance was never measured -- refuse the dataset (default) "
                              "or label it at the easy-negative distance (mixed datasets)")
-    parser.add_argument("--V", type=int, default=None)
+    parser.add_argument("--V", type=parse_normalizer, default=None)
+    parser.add_argument('--alpha', type=float, default=None)
+    parser.add_argument('--variant', type=int, choices=range(3, 19), default=None)
+    parser.add_argument('--control', choices=('graded', 'mean'), default=None)
     parser.add_argument("--train-order", type=str, default=None, choices=["mined-first"],
                         help="mined-first: every batch of the queries whose hard negative is "
                              "retrieval-mined before any batch of the labeled ones, each epoch "
@@ -609,7 +669,7 @@ def load_config(args: argparse.Namespace, query_kind: str) -> Dict[str, Any]:
 
     for key in ["dataset", "training_style", "wandb_project", "wandb_group",
                 "easy_negative_value", "V", "note", "distance_transform", "distance_transform_alpha",
-                "unmeasured_negatives", "train_order"]:
+                "unmeasured_negatives", "train_order", "alpha", "variant", "control"]:
         value = getattr(args, key)
         if value is not None:
             config[key] = value
@@ -735,6 +795,9 @@ def name_extras(config: Dict[str, Any]) -> Dict[str, Any]:
         "transform": config["distance_transform"] if "distance_transform" in config else None,
         # --train-order mined-first: a curriculum, so the run name carries it.
         "order": config["train_order"] if "train_order" in config else None,
+        "variant": config['variant'] if 'variant' in config else None,
+        "alpha": config['alpha'] if 'alpha' in config else None,
+        "control": config['control'] if 'control' in config else None,
         # 42 is the trainer default every earlier run used; those names carry no token.
         "seed": config["seed"] if config["seed"] != 42 else None,
         "note": config["note"] if "note" in config else None,
@@ -801,7 +864,7 @@ def main():
     # Default matches the paper's main grid; the validation sweep selected V=40 on both
     # modalities (see paper.sh's ablation rows).
     V = config["V"] if "V" in config else 40
-    if V <= 0:
+    if V == 0 or (V < 0 and training_style not in (SIGNED_STYLE, *BF16_GRADED_STYLES)):
         raise ValueError(f"V must be > 0, got {V}")
     # Easy negatives sit beyond the measured scale; to_training_labels enforces that.
     easy_negative_value = float(
@@ -809,7 +872,14 @@ def main():
         else default_easy_negative_distance(DEFAULT_MAX_DISTANCE)
     )
 
-    if training_style == COUNT_STYLE:
+    if training_style in (SIGNED_STYLE, *BF16_GRADED_STYLES):
+        if 'alpha' not in config:
+            raise ValueError('Signed v12 requires alpha')
+        if any(key in config for key in ('distance_transform', 'distance_transform_alpha', 'unmeasured_negatives',
+                                         'easy_negative_value', 'variant', 'control')):
+            raise ValueError('Signed v12 uses raw distances and does not accept transformed-label settings')
+        dataset = pack_raw_distance_labels(dataset)
+    elif training_style == COUNT_STYLE:
         dataset = dataset.select_columns(['anchor', 'positive', 'negative', 'label',
                                           'negative_example_source', 'split'])
     elif training_style in TRIPLET_STYLES:
@@ -896,11 +966,11 @@ def main():
               f"{train_phases.count(1):,} in phase 1 (labeled)")
 
     if training_style in PAIR_STYLES:
-        is_cosent = training_style in (TrainingStyle.COSENT.value, TrainingStyle.OURS_COSENT.value)
+        is_cosent = training_style in (TrainingStyle.COSENT.value, TrainingStyle.OURS_COSENT.value, GRADED_COSENT)
         tiered = training_style == TrainingStyle.OURS_COSENT.value
         binary = training_style == TrainingStyle.MSE.value
-        train_dataset = build_pair_dataset(train_dataset, is_cosent, tiered, binary)
-        eval_dataset = build_pair_dataset(eval_dataset, is_cosent, tiered, binary)
+        train_dataset = build_pair_dataset(train_dataset, is_cosent, tiered, binary, graded=training_style == GRADED_COSENT)
+        eval_dataset = build_pair_dataset(eval_dataset, is_cosent, tiered, binary, graded=training_style == GRADED_COSENT)
 
     cuda_count = max(1, torch.cuda.device_count())
     per_device_train_batch_size = min(
@@ -917,8 +987,21 @@ def main():
                       if training_style == COUNT_STYLE else None)
     if training_style == COUNT_STYLE and any(row[1] > max_conditions for row in eval_dataset['label']):
         raise ValueError('Validation query condition count exceeds the training support')
+    mean_distance = None
+    if training_style == ALPHA_STYLE:
+        if not all(key in config for key in ('alpha', 'variant', 'control')):
+            raise ValueError('Alpha InfoNCE requires alpha, variant, and control')
+        if config['control'] == 'mean':
+            measured_labels = [label for label, source in zip(train_dataset['label'], train_dataset['negative_example_source'])
+                               if source != 'random']
+            mean_distance = sum(measured_labels) / len(measured_labels)
     loss = build_loss(model, training_style, easy_label=easy_label,
-                      batch_size=per_device_train_batch_size, max_conditions=max_conditions)
+                      batch_size=per_device_train_batch_size, max_conditions=max_conditions,
+                      hard_label=transform_normalized_distance(1.0 / V,
+                          config["distance_transform"] if "distance_transform" in config else "linear"),
+                      alpha=config['alpha'] if 'alpha' in config else 1.0,
+                      variant=config['variant'] if 'variant' in config else None,
+                      mean_distance=mean_distance, normalizer=V)
     gradient_accumulation_steps = train_config["global_batch_size"] // (per_device_train_batch_size * cuda_count)
     if per_device_train_batch_size * cuda_count * gradient_accumulation_steps != train_config["global_batch_size"]:
         raise ValueError(
@@ -934,7 +1017,7 @@ def main():
     # twin's identical positive as a negative with target 0. NO_DUPLICATES prevents that.
     # CoSENT is the one exception: after to_pairs an anchor appears in both its positive and
     # its negative pair, and NO_DUPLICATES would admit only one of the two per batch.
-    if training_style in (TrainingStyle.COSENT.value, TrainingStyle.OURS_COSENT.value):
+    if training_style in (TrainingStyle.COSENT.value, TrainingStyle.OURS_COSENT.value, GRADED_COSENT):
         batch_sampler = BatchSamplers.BATCH_SAMPLER
     else:
         batch_sampler = BatchSamplers.NO_DUPLICATES
@@ -964,7 +1047,7 @@ def main():
         dataloader_persistent_workers=image_workers > 0,
     )
 
-    if training_style in PACKED_STYLES:
+    if training_style in (*PACKED_STYLES, *FLAG_BASES, V18_STYLE, ALPHA_STYLE):
         train_dataset = pack_distance_labels(train_dataset)
         eval_dataset = pack_distance_labels(eval_dataset)
 
@@ -1013,6 +1096,23 @@ def main():
         os.makedirs(train_config['output_dir'], exist_ok=True)
         with open(os.path.join(train_config['output_dir'], 'count_model_initial.json'), 'w') as handle:
             json.dump(loss.count_model.metadata(), handle, indent=2)
+    if training_style == ALPHA_STYLE and is_main_process:
+        os.makedirs(train_config['output_dir'], exist_ok=True)
+        with open(os.path.join(train_config['output_dir'], 'alpha_loss.json'), 'w') as handle:
+            json.dump(dict(variant=config['variant'], alpha=config['alpha'], control=config['control'],
+                           V=V, mean_distance=mean_distance, scale=loss.scale), handle, indent=2)
+    if training_style == SIGNED_STYLE and is_main_process:
+        os.makedirs(train_config['output_dir'], exist_ok=True)
+        with open(os.path.join(train_config['output_dir'], 'signed_v12_loss.json'), 'w') as handle:
+            json.dump(dict(alpha=config['alpha'], V=V, score_scale=loss.scale,
+                           offset='sign(V) * alpha * log1p(raw_distance / abs(V))',
+                           raw_distances=True), handle, indent=2)
+    if training_style in (*BF16_GRADED_STYLES, *BF16_BASELINE_STYLES) and is_main_process:
+        if not train_config['bf16']:
+            raise ValueError('Bf16 loss experiments require bf16 encoder training')
+        os.makedirs(train_config['output_dir'], exist_ok=True)
+        with open(os.path.join(train_config['output_dir'], 'unit_bf16_loss.json'), 'w') as handle:
+            json.dump(loss.metadata(), handle, indent=2)
     trainer.train()
 
     if is_main_process:

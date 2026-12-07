@@ -128,6 +128,30 @@ if [[ -z ${PAPER_CONDITIONS_FILE:-} ]]; then
     runner_module=utils.retrain_paired_images
     default_run_id=image-paired
   fi
+  if [[ ${INFONCE_ALPHA:-0} == 1 ]]; then
+    if [[ $runner_module != utils.retrain_paper ]]; then
+      echo 'INFONCE_ALPHA cannot be combined with another experiment selector.' >&2
+      exit 1
+    fi
+    runner_module=utils.retrain_alpha_infonce
+    default_run_id=infonce-alpha
+  fi
+  if [[ ${INFONCE_V12_SIGNED:-0} == 1 ]]; then
+    if [[ $runner_module != utils.retrain_paper ]]; then
+      echo 'INFONCE_V12_SIGNED cannot be combined with another experiment selector.' >&2
+      exit 1
+    fi
+    runner_module=utils.retrain_signed_v12
+    default_run_id=v12-signed
+  fi
+  if [[ ${INFONCE_INBATCH_REFERENCE:-0} == 1 ]]; then
+    if [[ $runner_module != utils.retrain_paper ]]; then
+      echo 'INFONCE_INBATCH_REFERENCE cannot be combined with another experiment selector.' >&2
+      exit 1
+    fi
+    runner_module=utils.retrain_inbatch_reference
+    default_run_id=v12-inbatch-reference
+  fi
   runner_args=(--run-id "${RUN_ID:-$default_run_id}" --python "$PY" --gpus "$GPUS" --jobs-per-gpu "$JOBS_PER_GPU" "${reference_args[@]}")
   if [[ $DRY_RUN != 1 ]]; then
     if [[ ${DATASETS_ONLY:-0} == 1 ]]; then
@@ -1261,18 +1285,23 @@ dataset_for() { # modality [query_kind] [negs] [mining] [rephrase] -> dataset di
 
 run_name_for() { # modality style query_kind V extra
   local modality=$1 style=$2 qk=$3 v=$4 extra=$5
-  local model_short easy="" transform="" split=test negs=labeled mining="" seed="" rephrase="" order=""
+  local model_short easy="" transform="" split=test negs=labeled mining="" seed="" rephrase="" order="" variant="" alpha="" control=""
   model_short=$(basename "$(model_for "$modality")")
   # split is parsed but deliberately NOT part of the name: a val row and its test twin
   # share one model dir, and only their preds subdir differs. negs is not a token either:
   # it selects the dataset, whose tag already carries the _mined-<kind> suffix.
-  parse_extra "$extra" easy transform split negs mining seed rephrase order
+  parse_extra "$extra" easy transform split negs mining seed rephrase order variant alpha control
   local name="${modality}__${model_short}__${style}__$(basename "$(dataset_for "$modality" "$qk" "$negs" "$mining" "$rephrase")")__${qk}"
   # Token order must match build_run_name extras order: easy, V, transform, order, seed, note.
   if [[ -n $easy ]]; then name+="__easy-${easy}"; fi
-  if [[ $v != - ]]; then name+="__V-${v}"; fi
+  if [[ $v != - ]]; then
+    if [[ $v == -* ]]; then name+="__V-neg${v#-}"; else name+="__V-${v}"; fi
+  fi
   if [[ -n $transform ]]; then name+="__transform-${transform}"; fi
   if [[ -n $order ]]; then name+="__order-${order}"; fi
+  if [[ -n $variant ]]; then name+="__variant-${variant}"; fi
+  if [[ -n $alpha ]]; then name+="__alpha-${alpha}"; fi
+  if [[ -n $control ]]; then name+="__control-${control}"; fi
   # seed=<n> names a repeated trial; the trainer default 42 carries no token (train.py name_extras).
   if [[ -n $seed && $seed != 42 ]]; then name+="__seed-${seed}"; fi
   name+="__note-${NOTE}"
@@ -1290,7 +1319,10 @@ parse_extra() { # extra_string easy_var transform_var split_var negs_var [mining
   local -n _rephrase=${8:-_rephrase_unused}
   local _order_unused
   local -n _order=${9:-_order_unused}
+  local _variant_unused _alpha_unused _control_unused
+  local -n _variant=${10:-_variant_unused} _alpha=${11:-_alpha_unused} _control=${12:-_control_unused}
   _easy="" _transform="" _split=test _negs=labeled _mining="" _seed="" _rephrase="" _order=""
+  _variant="" _alpha="" _control=""
   if [[ $extra == - ]]; then return 0; fi
   IFS=, read -ra tokens <<<"$extra"
   for token in "${tokens[@]}"; do
@@ -1303,6 +1335,9 @@ parse_extra() { # extra_string easy_var transform_var split_var negs_var [mining
       seed=*) _seed=${token#seed=} ;;
       rephrase=*) _rephrase=${token#rephrase=} ;;
       order=*) _order=${token#order=} ;;
+      variant=*) _variant=${token#variant=} ;;
+      alpha=*) _alpha=${token#alpha=} ;;
+      control=*) _control=${token#control=} ;;
       *) echo "Unsupported extra '$token' (supported: easy=, transform=, split=, negs=, mining=, seed=, rephrase=, order=)" >&2; exit 1 ;;
     esac
   done
@@ -1318,13 +1353,16 @@ parse_extra() { # extra_string easy_var transform_var split_var negs_var [mining
 
 train_cmd_for() { # modality style query_kind V extra run_dir -> echoes full command
   local modality=$1 style=$2 qk=$3 v=$4 extra=$5 run_dir=$6
-  local easy="" transform="" split=test negs=labeled mining="" seed="" rephrase="" order=""
-  parse_extra "$extra" easy transform split negs mining seed rephrase order
+  local easy="" transform="" split=test negs=labeled mining="" seed="" rephrase="" order="" variant="" alpha="" control=""
+  parse_extra "$extra" easy transform split negs mining seed rephrase order variant alpha control
   local cmd="$PY -u train.py --modality $modality --training-style $style --dataset $(dataset_for "$modality" "$qk" "$negs" "$mining" "$rephrase") --output-dir $run_dir --note $NOTE --query-kind $qk $TRAIN_COMMON $REPORT_TO $WANDB_ARGS"
   if [[ $v != - ]]; then cmd+=" --V $v"; fi
   if [[ -n $easy ]]; then cmd+=" --easy-negative-value $easy"; fi
   if [[ -n $transform ]]; then cmd+=" --distance-transform $transform"; fi
   if [[ -n $seed ]]; then cmd+=" --seed $seed"; fi
+  if [[ -n $variant ]]; then cmd+=" --variant $variant"; fi
+  if [[ -n $alpha ]]; then cmd+=" --alpha $alpha"; fi
+  if [[ -n $control ]]; then cmd+=" --control $control"; fi
   # negs=mixed: the mined half has no measured distance; a graded loss labels it at the
   # easy-negative distance (target mass 0, one-hot like infonce-mined on those rows).
   if [[ $negs == mixed ]]; then cmd+=" --unmeasured-negatives easy"; fi

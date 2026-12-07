@@ -5,7 +5,20 @@ directory name has to carry enough of the config to tell two runs apart -- most
 importantly the dataset, which used to be missing from the path entirely.
 """
 
+import math
 import re
+
+
+def parse_normalizer(value):
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError('V must be finite')
+    return int(number) if number.is_integer() else number
+
+
+def normalizer_token(value):
+    number = parse_normalizer(value)
+    return f'neg{abs(number)}' if number < 0 else str(number)
 
 
 def slugify(value) -> str:
@@ -44,7 +57,8 @@ def build_run_name(config, modality: str, query_kind: str, extra=None) -> str:
     ]
     for key, value in (extra or {}).items():
         if value is not None:
-            parts.append(f"{slugify(key)}-{slugify(value)}")
+            token = normalizer_token(value) if key == 'V' else slugify(value)
+            parts.append(f"{slugify(key)}-{token}")
     return "__".join(part for part in parts if part)
 
 
