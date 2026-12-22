@@ -1,0 +1,424 @@
+% Agents (Codex, Claude, etc.):
+% DO NOT EDIT THIS DOCUMENT WITHOUT EXPLICIT INSTRUCTIONS
+% Instructions to Edits to this document show be interpretted as narrowly as possible
+% if you run an experiment or make a change that invalidates a section of the paper, say it in chat and add a note in orange explaining the issue but do not edit the file directly without instruction
+% When editing this document, ALWAYS make your edits in \red{} or a contrasting color so the user can clearly identify it.
+% If you are making other kinds of edits, use this key:
+% Green: Stale/obsolete/old/out-of-date results or details that no longer reflect the code
+% 
+% Build from this directory with bash compile.sh. Use --no-regen to compile
+% the generated inputs as Overleaf does. Generate data, prompts, and figures
+% from their source files and import the outputs here.
+
+\documentclass[11pt]{article}
+% Change "review" to "final" to generate the final (sometimes called camera-ready) version.
+% Change to "preprint" to generate a non-anonymous version with page numbers.
+\usepackage[review]{acl}
+\newcommand{\red}[1]{\textcolor{red}{#1}}
+\definecolor{forestgreen}{HTML}{228B22}
+\newcommand{\green}[1]{\textcolor{forestgreen}{#1}}
+
+% Standard package includes
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage{amsmath,dsfont}
+\newcommand{\ind}[1]{\mathds{1}\!\left[#1\right]}
+\newcommand{\inner}[2]{\left\langle #1, #2 \right\rangle}
+
+% For proper rendering and hyphenation of words containing Latin characters (including in bib files)
+\usepackage[T1]{fontenc}
+% For Vietnamese characters
+% \usepackage[T5]{fontenc}
+% See https://www.latex-project.org/help/documentation/encguide.pdf for other character sets
+
+% This assumes your files are encoded as UTF8
+\usepackage[utf8]{inputenc}
+
+% This is not strictly necessary, and may be commented out,
+% but it will improve the layout of the manuscript,
+% and will typically save some space.
+\usepackage{microtype}
+
+% This is also not strictly necessary, and may be commented out.
+% However, it will improve the aesthetics of text in
+% the typewriter font.
+\usepackage{inconsolata}
+
+%Including images in your LaTeX document requires adding
+%additional package(s)
+\usepackage{graphicx}
+
+% If the title and author information does not fit in the area allocated, uncomment the following
+%
+%\setlength\titlebox{<dim>}
+%
+% and set <dim> to something 5cm or larger.
+
+\title{Instructions for *ACL Proceedings}
+
+% Author information can be set in various styles:
+% For several authors from the same institution:
+% \author{Author 1 \and ... \and Author n \\
+%         Address line \\ ... \\ Address line}
+% if the names do not fit well on one line use
+%         Author 1 \\ {\bf Author 2} \\ ... \\ {\bf Author n} \\
+% For authors from different institutions:
+% \author{Author 1 \\ Address line \\  ... \\ Address line
+%         \And  ... \And
+%         Author n \\ Address line \\ ... \\ Address line}
+% To start a separate ``row'' of authors use \AND, as in
+% \author{Author 1 \\ Address line \\  ... \\ Address line
+%         \AND
+%         Author 2 \\ Address line \\ ... \\ Address line \And
+%         Author 3 \\ Address line \\ ... \\ Address line}
+
+\author{First Author \\
+  Affiliation / Address line 1 \\
+  Affiliation / Address line 2 \\
+  Affiliation / Address line 3 \\
+  \texttt{email@domain} \\\And
+  Second Author \\
+  Affiliation / Address line 1 \\
+  Affiliation / Address line 2 \\
+  Affiliation / Address line 3 \\
+  \texttt{email@domain} \\}
+
+%\author{
+%  \textbf{First Author\textsuperscript{1}},
+%  \textbf{Second Author\textsuperscript{1,2}},
+%  \textbf{Third T. Author\textsuperscript{1}},
+%  \textbf{Fourth Author\textsuperscript{1}},
+%\\
+%  \textbf{Fifth Author\textsuperscript{1,2}},
+%  \textbf{Sixth Author\textsuperscript{1}},
+%  \textbf{Seventh Author\textsuperscript{1}},
+%  \textbf{Eighth Author \textsuperscript{1,2,3,4}},
+%\\
+%  \textbf{Ninth Author\textsuperscript{1}},
+%  \textbf{Tenth Author\textsuperscript{1}},
+%  \textbf{Eleventh E. Author\textsuperscript{1,2,3,4,5}},
+%  \textbf{Twelfth Author\textsuperscript{1}},
+%\\
+%  \textbf{Thirteenth Author\textsuperscript{3}},
+%  \textbf{Fourteenth F. Author\textsuperscript{2,4}},
+%  \textbf{Fifteenth Author\textsuperscript{1}},
+%  \textbf{Sixteenth Author\textsuperscript{1}},
+%\\
+%  \textbf{Seventeenth S. Author\textsuperscript{4,5}},
+%  \textbf{Eighteenth Author\textsuperscript{3,4}},
+%  \textbf{Nineteenth N. Author\textsuperscript{2,5}},
+%  \textbf{Twentieth Author\textsuperscript{1}}
+%\\
+%\\
+%  \textsuperscript{1}Affiliation 1,
+%  \textsuperscript{2}Affiliation 2,
+%  \textsuperscript{3}Affiliation 3,
+%  \textsuperscript{4}Affiliation 4,
+%  \textsuperscript{5}Affiliation 5
+%\\
+%  \small{
+%    \textbf{Correspondence:} \href{mailto:email@domain}{email@domain}
+%  }
+%}
+
+\begin{document}
+\maketitle
+\begin{abstract}
+This document is a supplement to the general instructions for *ACL authors. It contains instructions for using the \LaTeX{} style files for ACL conferences.
+The document itself conforms to its own specifications, and is therefore an example of what your manuscript should look like.
+These instructions should be used both for papers submitted for review and for final versions of accepted papers.
+\end{abstract}
+
+\section{Introduction}
+
+Embedding-based retrieval aims to recall documents that are semantically relevant to the user's query.
+Such embeddings are often used in retrieval tasks, such as retrieval augmented generation (RAG), product search, and image search, where fine-grained matching of details between the query and the document determines relevance.
+As users refine their queries, they tend to increase in specificity over time by filtering out more candidate results.
+Such user behavior is demonstrated in employee recruitment  \citep{kaya2023understanding}, web search \citep{jansen2007patterns}, and product search \citep{papenmeier2020modern}.
+\citet{hirsch2020query} find that over 50\% of queries on eBay occur during a reformulation session, with queries growing in length over time.
+These refined queries are often conjunctive: a result must satisfy every condition, including negated conditions \citep{merra2023improving}.
+
+Bi-encoders are known to struggle with exactly the operations that such queries require.
+These include negation \citep{zhang2025excluir, weller2024nevir}, set operations \citep{malaviya-etal-2023-quest}, simultaneous constraint satisfaction \citep{lu2025multiconir, killingback2025benchmarking}, and attribute binding \citep{yuksekgonul2022and}.
+We hypothesize that user query behavior may suffer from a chicken-and-egg problem.
+Users do not use complex queries because they expect models to fail, while practitioners underprioritize complex queries because they do not appear in user data.
+
+To address this gap, we introduce \textbf{G}raded \textbf{O}bjective for \textbf{L}earning \textbf{D}istinctions.
+\textsc{Gold} reweighting is a broadly applicable loss function modification that assigns partial credit to hard negatives that partially satisfy those conditions.
+Reweighting losses based on constraint violation allows one to emphasize hard or easy negatives in the learning objective, corresponding to an improvement in ordering or recall metrics, respectively.
+
+% \textsc{Gold} mining uses a generative LLM to extract attributes of each document in structured form.
+% Then, we construct triplets consisting of a natural language query, positive document, and hard negative document based on the structured attributes (Figure~\ref{fig:dataset-creation}).
+% Leveraging the structured attribute lists allows us to calculate the number of query conditions violated by the hard negative, which we use in the \textsc{Gold} reweighting training objective.
+% We then use a Hamming distance-based loss function to train the embedding model.
+% This contrasts with baseline loss functions that treat all negatives as equally wrong.
+
+\section{Related Work}
+\paragraph{Dense retrieval and graded supervision}
+Dense bi-encoders enable efficient first-stage retrieval by mapping queries and candidates into a shared embedding space~\citep{reimers-gurevych-2019-sentence,karpukhin-etal-2020-dense}.
+% Their effectiveness, however, depends strongly on the selection and supervision of negative examples.
+Methods such as ANCE and RocketQA improve training by retrieving challenging negatives, sharing negatives across batches, or denoising mined candidates~\citep{xiong2020approximate,qu-etal-2021-rocketqa}.
+Other approaches move beyond uniform positive--negative separation by distilling continuous teacher-score differences, as in Margin-MSE and TAS-Balanced~\citep{hofstatter2020improving,hofstatter2021tas}, or by using relevance- and attribute-dependent margins in metric-learning objectives~\citep{zhou2020ladder,Jeong_2021_ICCV,zhao2019weakly}.
+% cosent, lambdaloss, listnet, gienapp
+Ranking-optimized strategies include ListNet~\citep{cao2007learning}, LambdaLoss~\citep{wang2018lambdaloss}, and Adaptive Relevance Margins (ARM)~\citep{Gienapp_2025}.
+Our work builds on these by using hard negatives with known attribute violations to provide graded supervision for standard dense-retrieval losses.
+
+
+\paragraph{Compositional, Boolean, and product retrieval}
+% Product relevance is often compositional, as a relevant item may need to satisfy multiple positive and negative attribute constraints simultaneously.
+% Prior product-search methods address this problem through behaviorally informed negative sampling or representations that explicitly model product facets and attribute composition~\citep{Mohan2019,kong2022multiaspect,Choudhary2022}.
+Prior product search methods address the problem of compositional requirements through behaviorally informed negative sampling or explicitly representing facets and attribute composition~\citep{Mohan2019,kong2022multiaspect,Choudhary2022}.
+A related line of work studies logical composition in dense retrieval.
+QUEST considers natural-language queries representing set operations, while BoolQuestions examines conjunction, disjunction, and exclusion through Boolean-aware training and query decomposition~\citep{malaviya-etal-2023-quest,zhang-etal-2024-boolquestions}.
+Logical query-embedding methods such as BetaE and ConE instead construct geometric representations that directly support logical operators~\citep{NEURIPS2020_e43739bb,NEURIPS2021_a0160709}.
+NevIR shows that bi-encoders are often insensitive to negated meaning, while product-search systems have mitigated related failures through explicit detection and filtering of prohibited attributes~\citep{weller2024nevir}.
+In the multimodal domain, the CIRR benchmark and methods such as CLIP4CIR study retrieval from queries that combine a reference image with a textual modification~\citep{pmlr-v139-radford21a,Liu_2021_ICCV,Baldrati_2022_CVPR}.
+CoN-CLIP and NegationCLIP improve sensitivity to negated concepts, while CoLLM uses LLM-generated triplets for composed image retrieval~\citep{Singh_2025_WACV,Park_2025_ICCV,Huynh_2025_CVPR}.
+We study the same challenges of compositionality and negation, but address them through attribute-aware supervision for standard multimodal bi-encoders rather than specialized logical representations or query operators.
+
+
+
+\section{Methods}
+
+We present three instances of a general method for modifying loss functions to condition on graded relevance. 
+\label{sec:methods}
+
+
+\subsection{Baseline Details}
+
+Numerous training objectives have been proposed for dense retrieval.
+We choose Margin-MSE \citep{hofstatter2020improving}, SigLIP \citep{zhai2023sigmoid}, and InfoNCE \citep{oord2019representationlearningcontrastivepredictive} as our target loss functions based on their applicability to triple-supervised training and coverage of high-level loss strategy families.
+Margin-MSE regresses query-document pairs onto a fixed margin; SigLIP classifies in-batch pairs independently; InfoNCE scores each in-batch candidate against the others using a softmax function.
+We include their definitions in Appendix \ref{app:loss-functions} for reference.
+Because batch size affects SigLIP, and InfoNCE training dynamics through pairwise in-batch comparisons, we hold batch size constant across all runs.
+
+For InfoNCE, SigLIP, and batched Margin-MSE, each of the $B$ queries is scored against all $2B$ documents in the batch, yielding $2B^2$ query--document scores.
+Documents from other triples are treated as easy negatives.
+Each query's own paired negative may be hard or easy, chosen uniformly at random.
+InfoNCE uses one softmax over all candidates.
+Margin-MSE and SigLIP weight the mean own-row and cross-row losses equally: the own-row group contains the paired negative for Margin-MSE, and both the positive and paired negative for SigLIP.
+% CoSENT compares scores of supplied query--document pairs, while pairwise MSE regresses each pair's score independently.
+We design our experiments such that each model sees each training triple once per epoch.
+We train every model for one epoch with 32 rows per forward pass and 4 forward passes per optimizer step.
+Pairwise MSE uses two pairs per triple.
+% We train baseline models using hyperparameters listed in Section \ref{sec:model-details}, concluding that InfoNCE is the strongest.
+% To study the NV-Retriever baseline, we perform a search across NV-Retriever mining parameters described in Appendix~\ref{app:nv-sweep}.
+
+% \red{To further strengthen our baseline, we adopt the positive-aware hard negative mining of NV-Retriever \citep{moreira2024nv}, which the survey of \citet{wischounig2026negative} classifies under false-negative filtering and which underlies the top retrieval model on the MTEB leaderboard in their Table 5 \textcolor{orange}{(cite NV-Embed-v2)}, and apply it to InfoNCE.}
+% We choose the best of $n=8$ hyperparameter combinations based on a grid search \red{(Appendix \ref{??})}.
+
+
+% \begin{table}[t]
+% \centering
+% \input{figs/baseline_loss_table.tex}
+% \caption{Validation split recall of baseline loss functions trained on binary labels with randomly selected negatives, $n=3$. +NV indicates the model was trained using negatives mined with NV-Retriever.}
+% \label{tab:baseline-loss}
+% \end{table}
+
+
+\subsection{\textsc{Gold} Reweighting}
+\label{sec:reweighting}
+
+
+Traditional Margin-MSE loss \citep{hofstatter2020improving} is defined as
+
+% \begin{equation}
+%     \mathcal{L}{q, x^+, x^-} = \Big( \inner{f(q)}{f(x^+)} - \inner{f(q)}{f(x^-)} \Big)^2
+% \end{equation}
+\begin{equation}
+    \label{eq:trad-mse}
+    \begin{aligned}
+        &\mathcal{L}_\text{MSE}(q, x^+, x^-) \\
+        &\quad = \Big( \inner{f(q)}{f(x^+)} - \inner{f(q)}{f(x^-)} - y \Big)^2 .
+    \end{aligned}
+\end{equation}
+
+Here, $q$ is a query, $x^+$ is a relevant document, $x^-$ is a less relevant document, and $y$ is a scalar representing the margin between their relevance as determined by a teacher model.
+$f$ is a function mapping queries or documents to their embeddings. 
+For loss functions we choose cosine similarity as our inner product.
+
+% Retrieval scores use cosine similarity, $\operatorname{cos}(a,b)=a^\top b/(\|a\|\|b\|)$, while $\inner{a}{b}=a^\top b$ denotes the Euclidean inner product.
+% Because $f$ returns unit-norm embeddings, $\operatorname{cos}(f(q),f(x))=\inner{f(q)}{f(x)}$, so a difference of cosine scores equals $\inner{f(q)}{f(x^+)-f(x^-)}$.
+% The difference vector and the probe vectors below are not normalized.
+
+
+
+Formally, following \citet{lu2025multiconir}, let query $q_k$ be a query composed of $k$ conditions $C=\{c_1, c_2, ..., c_k\}$ with $k \in \{1, ..., K\}$.
+We say a document $x$ is a positive document, $x^+$, with respect to $q_k$ if $x^+ \models C$, i.e., $x^+$ satisfies all $k$ conditions.
+Otherwise, we say the document $x^-$ is negative with respect to $q_k$.
+$x^-_h$ and $x^-_e$ denote hard and easy negatives, respectively.
+
+
+
+
+% We introduce Attribute Hamming Loss, which is a form of Margin-MSE loss designed to distil knowledge from generative models rather than teacher embedding models.
+We introduce \textsc{Gold} reweighting, a strategy for assigning partial credit to hard negative examples.
+The idea behind \textsc{Gold} reweighting is to modify a loss function so that the penalty for a hard negative increases with the number of query constraints it violates.
+Formally, we define attribute Hamming distance $d$ as
+% Attribute Hamming Loss replaces the target $y$ with an integer representing the number of constraints in the query violated by $x^-$, rescaled by a constant $V$.
+% Training operates on triples $(q_k, x^+, x^-)$ in which the positive satisfies every condition of the query, and the predicted margin between the positive and negative similarities is regressed onto the number of query constraints the negative violates:
+
+\begin{equation}
+    d(x, q) =
+    % \begin{cases}
+        % \eta & \text{if } x \text{ is an easy negative} \\
+        \sum_{i=1}^{k} \ind{x \not\models c_i} %& \text{otherwise}
+    % \end{cases}
+\end{equation}
+
+Losses written for one query or triple are averaged over the batch.
+We then modify each loss function, with the modification marked by an underbrace:
+
+\paragraph{Margin-MSE:}
+We set the margin term to $d/V$ and apply the loss across all query--document pairs in the batch:
+
+\begin{equation}
+\label{eq:hamming}
+    \begin{aligned}
+        &\mathcal{L}_\text{MSE}(q_i, x^+, x^-) \\
+        &\quad = \Big( \inner{f(q_i)}{f(x^+)} \\
+        &\qquad - \inner{f(q_i)}{f(x^-)} - \underbrace{\tfrac{d}{V}}_{\text{ours}} \Big)^2
+    \end{aligned}
+\end{equation}
+
+The violation scale hyperparameter $V$ controls the penalty size per violation.
+Let $K^*$ be the maximum number of constraints violated by any example.
+In Margin-MSE only, we set $d(x,q)=\eta \geq K^*$ when $x$ is an easy negative.
+Choosing $V \geq \text{max}(\eta, K^*)$ ensures the $d/V$ term is in $[0, 1]$.
+
+\paragraph{InfoNCE:}
+A batch of $B$ triples contains $B$ positives and $B$ negatives. Each query is scored against all $2B$ of these documents, which form the candidate set $X$.
+InfoNCE trains the softmax over $X$ toward a one-hot target on the query's own positive.
+We keep this target and interpolate between excluding the own hard negative from the denominator and including it, with inclusion weight $d/V$ for its measured $d=d(x_i^-,q_i)$:
+
+\begin{equation}
+    \label{eq:ours-infonce}
+    \begin{aligned}
+    &\mathcal{L}_\text{INCE}(q_i) \\
+    &\quad = - \underbrace{(1-d/V)}_{\text{ours}}
+    \ln \frac{e^{s\inner{f(q_i)}{f(x_i^+)}}}
+    {\sum_{x\in X\setminus\{x_i^-\}}e^{s\inner{f(q_i)}{f(x)}}} \\
+    &\qquad - \underbrace{d/V}_{\text{ours}}
+    \ln \frac{e^{s\inner{f(q_i)}{f(x_i^+)}}}
+    {\sum_{x\in X}e^{s\inner{f(q_i)}{f(x)}}} .
+    \end{aligned}
+\end{equation}
+We fix $s=20$ per \citet{reimers-gurevych-2019-sentence} default and choose $V\ge K^*$ so that $d/V\in[0,1]$.
+% At $d/V=1$ the loss is ordinary InfoNCE, while at $d=0$ the own hard negative is excluded.
+% This reduces repulsion for near misses without assigning them positive target mass.}
+
+\paragraph{SigLIP:}
+In place of the original binary target, we weight each pair with the graded target $T_i(x)$:
+\begin{equation}
+    \label{eq:ours-siglip-target}
+    T_i(x)=
+    \begin{cases}
+        1 & x=x_i^+ \\
+        e^{-s\,d(x_{h,i}^-,q_i)/V} & x=x_{h,i}^- \\
+        0 & \text{otherwise.}
+    \end{cases}
+\end{equation}
+
+\begin{equation}
+    \label{eq:ours-siglip}
+    \begin{aligned}
+    &\mathcal{L}_\text{SigLIP}(q_i) = - \sum_{x \in X} \Biggl[ \\
+    &\quad \underbrace{T_i(x)}_{\text{ours}} \ln \frac{1}{1 + e^{-\left( s \inner{f(q_i)}{f(x)} + b \right)}} \\
+    &\quad + \underbrace{\big( 1 - T_i(x) \big)}_{\text{ours}} \ln \frac{1}{1 + e^{s \inner{f(q_i)}{f(x)} + b}} \Biggr] ,
+    \end{aligned}
+\end{equation}
+
+where $s$ and $b$ are learned parameters.
+
+\subsection{References}
+
+\nocite{Ando2005,andrew2007scalable,rasooli-tetrault-2015}
+
+The \LaTeX{} and Bib\TeX{} style files provided roughly follow the American Psychological Association format.
+If your own bib file is named \texttt{custom.bib}, then placing the following before any appendices in your \LaTeX{} file will generate the references section for you:
+\begin{quote}
+\begin{verbatim}
+\bibliography{custom}
+\end{verbatim}
+\end{quote}
+
+You can obtain the complete ACL Anthology as a Bib\TeX{} file from \url{https://aclweb.org/anthology/anthology.bib.gz}.
+To include both the Anthology and your own .bib file, use the following instead of the above.
+\begin{quote}
+\begin{verbatim}
+\bibliography{anthology,custom}
+\end{verbatim}
+\end{quote}
+
+Please see Section~\ref{sec:bibtex} for information on preparing Bib\TeX{} files.
+
+\subsection{Equations}
+
+An example equation is shown below:
+\begin{equation}
+  \label{eq:example}
+  A = \pi r^2
+\end{equation}
+
+Labels for equation numbers, sections, subsections, figures and tables
+are all defined with the \verb|\label{label}| command and cross references
+to them are made with the \verb|\ref{label}| command.
+
+This an example cross-reference to Equation~\ref{eq:example}.
+
+\subsection{Appendices}
+
+Use \verb|\appendix| before any appendix section to switch the section numbering over to letters. See Appendix~\ref{sec:appendix} for an example.
+
+\section{Bib\TeX{} Files}
+\label{sec:bibtex}
+
+Unicode cannot be used in Bib\TeX{} entries, and some ways of typing special characters can disrupt Bib\TeX's alphabetization. The recommended way of typing special characters is shown in Table~\ref{tab:accents}.
+
+Please ensure that Bib\TeX{} records contain DOIs or URLs when possible, and for all the ACL materials that you reference.
+Use the \verb|doi| field for DOIs and the \verb|url| field for URLs.
+If a Bib\TeX{} entry has a URL or DOI field, the paper title in the references section will appear as a hyperlink to the paper, using the hyperref \LaTeX{} package.
+
+\section*{Limitations}
+
+This document does not cover the content requirements for ACL or any
+other specific venue.  Check the author instructions for
+information on
+maximum page lengths, the required ``Limitations'' section,
+and so on.
+
+\section*{Acknowledgments}
+
+This document has been adapted
+by Steven Bethard, Ryan Cotterell and Rui Yan
+from the instructions for earlier ACL and NAACL proceedings, including those for
+ACL 2019 by Douwe Kiela and Ivan Vuli\'{c},
+NAACL 2019 by Stephanie Lukin and Alla Roskovskaya,
+ACL 2018 by Shay Cohen, Kevin Gimpel, and Wei Lu,
+NAACL 2018 by Margaret Mitchell and Stephanie Lukin,
+Bib\TeX{} suggestions for (NA)ACL 2017/2018 from Jason Eisner,
+ACL 2017 by Dan Gildea and Min-Yen Kan,
+NAACL 2017 by Margaret Mitchell,
+ACL 2012 by Maggie Li and Michael White,
+ACL 2010 by Jing-Shin Chang and Philipp Koehn,
+ACL 2008 by Johanna D. Moore, Simone Teufel, James Allan, and Sadaoki Furui,
+ACL 2005 by Hwee Tou Ng and Kemal Oflazer,
+ACL 2002 by Eugene Charniak and Dekang Lin,
+and earlier ACL and EACL formats written by several people, including
+John Chen, Henry S. Thompson and Donald Walker.
+Additional elements were taken from the formatting instructions of the \emph{International Joint Conference on Artificial Intelligence} and the \emph{Conference on Computer Vision and Pattern Recognition}.
+
+% Bibliography entries for the entire Anthology, followed by custom entries
+%\bibliography{custom,anthology-overleaf-1,anthology-overleaf-2}
+
+% Custom bibliography entries only
+\bibliography{custom}
+
+\appendix
+
+\section{Example Appendix}
+\label{sec:appendix}
+
+This is an appendix.
+
+\end{document}
