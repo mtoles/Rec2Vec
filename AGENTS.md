@@ -55,3 +55,5 @@ In general, you do not need to repeat back to me what I told you after you have 
 When referencing files, print the entire path rather than giving an aref.
 
 Your reads/writes to .ipynb notebooks may be buggy due to simultaneous user edits or open files. After editing a notebook, double check that your write actually got saved.
+
+Whenever creating datasets from Fairway sources, always perform redaction re-replacement using the agreed procedure and replacement mapping. If the procedure or mapping is unavailable, ask the user before creating the dataset; do not guess replacements.

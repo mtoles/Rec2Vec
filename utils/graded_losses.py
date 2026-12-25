@@ -16,6 +16,22 @@ from torch import nn
 from sentence_transformers import SentenceTransformer, util
 
 
+def _own_negative_mask(scores, supplied):
+    batch = len(scores)
+    if scores.ndim != 2 or batch < 1 or scores.shape[1] <= batch:
+        raise ValueError('Expected nonempty query-by-candidate scores')
+    if supplied is None:
+        if scores.shape[1] != 2 * batch:
+            raise ValueError('Multiple negatives require an explicit own-negative mask')
+        supplied = torch.zeros_like(scores, dtype=torch.bool)
+        indices = torch.arange(batch, device=scores.device)
+        supplied[indices, batch + indices] = True
+    if (supplied.shape != scores.shape or supplied.dtype != torch.bool
+            or supplied[:, :batch].any() or not torch.all(supplied.sum(dim=1) > 0)):
+        raise ValueError('Invalid own-negative mask')
+    return supplied
+
+
 class BatchGradedMarginMSELoss(nn.Module):
 
     def __init__(self, model: SentenceTransformer, easy_label: float, hard_weight: float = 0.5,
@@ -40,63 +56,46 @@ class BatchGradedMarginMSELoss(nn.Module):
         self.binary = binary
 
     def forward(self, sentence_features, labels):
-        # One feature dict per dataset column, in column order: (anchor, positive,
-        # negative). Each tower pass yields pooled embeddings, shape [B, dim]. For
-        # multimodal runs the positive/negative features are already image tensors --
-        # the collator handled that -- so this works for both modalities.
-        anchors, positives, negatives = [
+        embeddings = [
             self.model(features)["sentence_embedding"] for features in sentence_features
         ]
+        return self.compute_loss_from_embeddings(embeddings, labels)
+
+    def compute_loss_from_embeddings(self, embeddings, labels, own_negative_mask=None,
+                                     candidate_targets=None):
+        """Targets follow the own-negative mask in row-major order."""
+        anchors, positives, negatives = embeddings
         B = anchors.shape[0]
-
-        # Candidate pool = all positives then all negatives, exactly MNRL's layout:
-        #   column j       (j <  B): row j's positive
-        #   column B + j:            row j's hard negative
-        # One matmul gives every anchor-candidate cosine.
-        candidates = torch.cat([positives, negatives], dim=0)      # [2B, dim]
-        S = util.cos_sim(anchors, candidates)                      # [B, 2B]
-
-        # Margin of every candidate against the anchor's own positive. S[i, i] is
-        # cos(anchor_i, positive_i) because column i < B holds row i's positive.
-        # M[i, j] = how much worse candidate j scores than the true positive.
-        own_pos = S.diagonal().unsqueeze(1)                        # [B, 1]
-        M = own_pos - S                                            # [B, 2B]
-
-        # Target distance for every cell of M:
-        #   own positive (column i):    0 -- it is the reference point
-        #   own negative (column B+i):  the dataset label (measured d/V; easy-negative
-        #                               rows already carry easy_label here)
-        #   everything else:            easy_label -- a cross-row candidate is a random
-        #                               product w.r.t. this anchor, i.e. an easy negative
+        if len(positives) != B:
+            raise ValueError('Expected one distinct positive per query')
+        candidates = torch.cat([positives, negatives], dim=0)
+        S = util.cos_sim(anchors, candidates)
+        hard = _own_negative_mask(S, own_negative_mask)
+        own_pos = S.diagonal().unsqueeze(1)
+        M = own_pos - S
         idx = torch.arange(B, device=S.device)
         targets = (torch.full_like(labels, self.easy_label, dtype=S.dtype) if self.binary
                    else labels.to(S.dtype))
+        if targets.ndim != 1 or len(targets) != int(hard.sum()):
+            raise ValueError('One target per own negative is required')
         D = torch.full_like(S, self.easy_label)
         D[idx, idx] = 0.0
-        D[idx, B + idx] = targets
-
-        # Graded term: the one comparison per anchor with a measured distance.
-        hard_term = ((M[idx, B + idx] - targets) ** 2).mean()
-
-        # Easy term: all cross-row comparisons. Excluded cells:
-        #   - own positive: M and D are both exactly 0 there; including it would only
-        #     dilute the mean with guaranteed-zero error terms;
-        #   - own hard negative: that is the hard term, already counted.
-        # This assumes no other row in the batch shares this anchor's positive. The two
-        # dataset rows of one query share anchor AND positive, so a batch holding both
-        # would label the twin's positive easy_label when its true distance is 0.
-        # train.py always trains this loss under BatchSamplers.NO_DUPLICATES, which
-        # guarantees it cannot happen.
-        easy_mask = torch.ones_like(S, dtype=torch.bool)
+        D[hard] = targets
+        if candidate_targets is not None:
+            if (candidate_targets.shape != S.shape or not torch.isfinite(candidate_targets).all()
+                    or not torch.all((candidate_targets >= 0) & (candidate_targets <= 1))
+                    or not torch.all(candidate_targets[idx, idx] == 0)):
+                raise ValueError('Expected finite normalized distances with zero source distances')
+            D = (torch.where(candidate_targets == 0, 0.0, self.easy_label) if self.binary
+                 else candidate_targets.to(S.dtype))
+            targets = D[hard]
+        hard_term = ((M[hard] - targets) ** 2).mean()
+        easy_mask = ~hard
         easy_mask[idx, idx] = False
-        easy_mask[idx, B + idx] = False
         easy_cells = (M - D)[easy_mask]
-        # A conflict-deferred tail batch can have B=1, leaving no cross-row cells; the
-        # mean of an empty tensor is NaN and one NaN backward destroys the model.
         if easy_cells.numel() == 0:
             return hard_term
         easy_term = (easy_cells ** 2).mean()
-
         return self.hard_weight * hard_term + (1.0 - self.hard_weight) * easy_term
 
 
@@ -267,16 +266,20 @@ class GradedSigLIPLoss(nn.Module):
         self.logit_bias = nn.Parameter(torch.tensor(float(init_bias)))
 
     def forward(self, sentence_features, labels):
-        anchors, positives, negatives = [
+        embeddings = [
             self.model(features)["sentence_embedding"] for features in sentence_features
         ]
+        return self.compute_loss_from_embeddings(embeddings, labels)
+
+    def compute_loss_from_embeddings(self, embeddings, labels, own_negative_mask=None):
+        """Targets follow the own-negative mask; binary mode ignores their values."""
+        anchors, positives, negatives = embeddings
         B = anchors.shape[0]
-
-        # Same candidate layout as the other batch-wide losses:
-        # column j < B is row j's positive, column B + j is row j's hard negative.
-        candidates = torch.cat([positives, negatives], dim=0)          # [2B, dim]
+        if len(positives) != B:
+            raise ValueError('Expected one distinct positive per query')
+        candidates = torch.cat([positives, negatives], dim=0)
         Z = util.cos_sim(anchors, candidates) * self.logit_scale.exp() + self.logit_bias
-
+        hard = _own_negative_mask(Z, own_negative_mask)
         idx = torch.arange(B, device=Z.device)
         if self.binary:
             T = torch.zeros_like(Z)
@@ -286,24 +289,18 @@ class GradedSigLIPLoss(nn.Module):
             is_random = targets >= self.easy_label - 1e-6
             T = torch.zeros_like(Z)
             T[idx, idx] = 1.0
-            T[idx, B + idx] = torch.where(is_random, torch.zeros_like(targets),
-                                          torch.exp(-self.target_scale * targets))
+            T[hard] = torch.where(is_random, torch.zeros_like(targets),
+                                 torch.exp(-self.target_scale * targets))
         else:
             targets = labels.to(Z.dtype)
             T = torch.full_like(Z, 1.0 - self.easy_label)
             T[idx, idx] = 1.0
-            T[idx, B + idx] = 1.0 - targets
-
-        # Twin-positive hazard as in the other batch-wide losses: train.py always trains
-        # this loss under NO_DUPLICATES.
+            T[hard] = 1.0 - targets
         cell_loss = nn.functional.binary_cross_entropy_with_logits(Z, T, reduction="none")
-
-        labeled_mask = torch.zeros_like(Z, dtype=torch.bool)
+        labeled_mask = hard.clone()
         labeled_mask[idx, idx] = True
-        labeled_mask[idx, B + idx] = True
         hard_term = cell_loss[labeled_mask].mean()
         easy_cells = cell_loss[~labeled_mask]
-        # Same B=1 tail-batch hazard as BatchGradedMarginMSELoss.
         if easy_cells.numel() == 0:
             return hard_term
         easy_term = easy_cells.mean()

@@ -28,3 +28,6 @@ claude.md
 *.out
 *.bbl
 *.blg
+
+__pycache__/
+*.pyc
