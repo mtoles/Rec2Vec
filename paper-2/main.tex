@@ -332,6 +332,47 @@ In place of the original binary target, we weight each pair with the graded targ
 
 where $s$ and $b$ are learned parameters.
 
+The unifying factor among these modifications is to assign partial credit to hard negatives, compared to easy negatives.
+
+\subsection{{Relation to Affine Probing}}
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.64\linewidth]{figs/embedding_fig.pdf}
+    \caption{An idealized embedding space in $\mathbb{R}^4$, drawn by dropping the fourth coordinate.
+    Three documents, each with exactly one attribute, have mutually orthogonal visible parts and put the rest of their unit length into a fourth component the query cannot see.
+    With $V = 3/\sqrt{2}$ as the violation scale, the probe sum has norm $\|b_{\mathrm{red}} + b_{\mathrm{zipper}}\| = V$, and $V \inner{f(q)}{f(x)}$ counts the conditions $x$ satisfies: $x_{\mathrm{red}}$ and $x_{\mathrm{zipper}}$ score $1/V = \sqrt{2}/3$, $x_{\mathrm{cotton}}$ scores $0$, and the positive $x_{\mathrm{red,zipper}}$, which the probes force to be the visible sum of $x_{\mathrm{red}}$ and $x_{\mathrm{zipper}}$, scores $2/V$.}
+    \label{fig:embedding}
+\end{figure}
+
+
+This section develops the intuition behind the connection between our objective and affine probing; formal statements and proofs are provided in Appendix~\ref{sec:theoretical-analysis}. 
+% When attributes are affinely recoverable, their probe vectors can be combined to form query representations whose similarity with a document increases with the number of conditions it satisfies, as encouraged by our count-based margin and illustrated in Figure~\ref{fig:embedding}.
+
+% For a given $c_i$, 
+Following \citet{garg2026many}, we will assume that inputs come from some set $L = Q \cup D$ consisting of queries or documents composed of text or images.
+Let $f : L \rightarrow \mathbb{R}^d$ give the embeddings of dimension $d$.
+We let $z_i : L \rightarrow \{0,1\}$ be an attribute of a query or corresponding product, for example, whether a query requires a red product, or whether the product in question is red. 
+Note that the value of $z_i$ depends on the underlying input, not its embedding.
+
+
+% Under the Linear Representation Hypothesis, we assume that for a set of features $z_1, ..., z_m : L \rightarrow \mathbb{R}$
+
+For a document set $S \subseteq D$ and tolerance $\epsilon>0$, we say a feature is $(\epsilon, S)$-affinely recovered by a probe $(b_i,\beta_i)\in\mathbb{R}^d\times\mathbb{R}$ if
+% Let $b_i \in \mathbb{R}^d$ be a probe vector for attribute $z_i$ such that
+
+\begin{equation}
+    |\inner{b_i}{f(\ell)} + \beta_i - z_i(\ell)| < \epsilon
+\end{equation}
+
+for all $\ell \in S$.
+
+We show in Theorem~\ref{thm:forward}, affine recoverability of attributes permits low \textsc{Gold} reweighting Margin-MSE loss.
+Conversely, uniformly low loss across all positive--negative comparisons for two queries differing by one condition, each with nonempty positive and negative sets, implies approximate affine recovery of that condition's attribute (Theorem~\ref{thm:back}).
+The intuition behind these proofs is that under low loss conditions, the query vector must act as a linear probe for each attribute simultaneously, effectively "counting" the number of satisfied conditions.
+We illustrate an idealized example of the embedding space in Figure~\ref{fig:embedding}.
+Binary-target Margin-MSE provides no such guarantee: zero loss can coexist with an unrecoverable attribute (Proposition~\ref{prop:binary}).
+Finally, for documents with at most $k'$ active attributes from a vocabulary of size $m$, queries with at most $k$ conditions, and $V\ge kk'$, we construct unit document and query embeddings in dimension $d=O\!\left(\frac{k'^2}{\epsilon^2}\ln m\right)$ that affinely recover every attribute with error below $\epsilon$ and achieve loss below $(2k\epsilon/V)^2$ on every valid comparison (Corollary~\ref{cor:capacity}).
 \section{Results}
 
 \label{sec:results}
@@ -373,6 +414,180 @@ However, \textsc{Gold} loss functions fall short of the ranking-optimized ListNe
 \section{Example Appendix}
 \label{sec:appendix}
 
-This is an appendix.
+\section{Theoretical Analysis}
+\label{sec:theoretical-analysis}
+
+
+We analyze the hard-negative Margin-MSE objective with measured violation counts, assuming the presence of no easy negatives.
+Theorem~\ref{thm:forward} constructs cosine queries from affine attribute probes under explicit norm and scale assumptions.
+Theorem~\ref{thm:back} shows that, under complete comparison coverage, low count loss on a query pair differing in one condition implies affine recovery of the deleted attribute.
+Proposition~\ref{prop:binary} compares this result with binary supervision within Margin-MSE, which can fit the same query pair without preserving the deleted attribute.
+These results describe feasible representations and information required by low-loss embeddings.
+Corollary~\ref{cor:capacity} gives a unit-norm construction with logarithmic dependence on the attribute vocabulary size under an explicit sufficient bound on $V$.
+
+\subsection{Setup}
+
+Let $S$ be a document set, let $f$ map queries and documents to unit vectors in $\mathbb{R}^d$, and fix $V>0$.
+For a condition $c$, define its satisfaction indicator $h_c(x)=\ind{x\models c}$, equal to $z_i(x)$ when $c$ requires attribute $i$ and $1-z_i(x)$ when it forbids that attribute.
+For a query $q_C$ with $k=|C|\ge1$ conditions, define
+\begin{equation}
+\label{eq:app-label}
+    H_C(x)=\sum_{c\in C}h_c(x),
+    \qquad y_C(x)=k-H_C(x).
+\end{equation}
+Write $P_C=\{x\in S:H_C(x)=k\}$ and $N_C=S\setminus P_C$.
+For $p\in P_C$ and $n\in N_C$, the target count is $y_C(n)=H_C(p)-H_C(n)$ and the cosine margin is
+\begin{equation}
+\label{eq:app-obj}
+\begin{aligned}
+    M_C(p,n)&=\operatorname{cos}(f(q_C),f(p))-\operatorname{cos}(f(q_C),f(n)) \\
+             &=\inner{f(q_C)}{f(p)-f(n)},
+    \qquad \mathcal{L}(q_C,p,n)=\big(M_C(p,n)-y_C(n)/V\big)^2.
+\end{aligned}
+\end{equation}
+The inner product is Euclidean; the equality uses unit embeddings and does not normalize the difference $f(p)-f(n)$.
+
+An affine probe $(b,\beta)$ recovers a function $h$ with error $\epsilon>0$ on $S$ if
+\begin{equation}
+\label{eq:app-rec}
+    |\inner{b}{f(x)}+\beta-h(x)|<\epsilon
+    \qquad\text{for all }x\in S.
+\end{equation}
+If $(b_i,\beta_i)$ recovers $z_i$, then $(-b_i,1-\beta_i)$ recovers $1-z_i$ with the same error, so recovering a condition indicator and recovering its attribute are equivalent.
+
+\subsection{Main Results}
+
+\begin{theorem}[Affine recoverability permits low loss]
+\label{thm:forward}
+Let $U=\operatorname{span}\{f(x):x\in S\}$ be a proper subspace of $\mathbb{R}^d$.
+Suppose every $h_c$, $c\in C$, has an affine probe $(b_c,\beta_c)$ with error $\epsilon>0$ on $S$ and $b_c\in U$, and put $u=\sum_{c\in C}b_c$.
+Using the attribute probes above, $u$ is their signed sum: required attributes contribute $b_i$ and forbidden attributes contribute $-b_i$.
+If $V\ge\|u\|$, the unit query
+\begin{equation}
+\label{eq:app-unitq}
+    f(q_C)=(u+w)/V,
+    \qquad w\perp U,
+    \qquad \|w\|^2=V^2-\|u\|^2
+\end{equation}
+attains $\mathcal{L}(q_C,p,n)<(2k\epsilon/V)^2$ for every $(p,n)\in P_C\times N_C$.
+\end{theorem}
+
+\begin{proof}
+The assumptions ensure that $w$ exists, that $\|f(q_C)\|=1$, and that $w$ contributes nothing to document scores.
+Set $r_c(x)=\inner{b_c}{f(x)}+\beta_c-h_c(x)$.
+The probe biases cancel in each difference, giving
+\begin{equation}
+    VM_C(p,n)-y_C(n)=\sum_{c\in C}\big(r_c(p)-r_c(n)\big).
+\end{equation}
+Each summand has magnitude below $2\epsilon$, so $|M_C-y_C/V|<2k\epsilon/V$; squaring proves the claim.
+\end{proof}
+
+Corollary~\ref{cor:capacity} below constructs document embeddings and probes satisfying these assumptions when $V\ge kk'$, where $k'$ bounds the number of active attributes per document.
+
+\begin{theorem}[Low loss implies affine recoverability]
+\label{thm:back}
+Let $\delta>0$, suppose $P_C,N_C$ are nonempty, and assume $\mathcal{L}(q_C,p,n)<\delta^2$ for every $(p,n)\in P_C\times N_C$.
+Choose $x_0\in P_C$ and define
+\begin{equation}
+\label{eq:app-agg}
+    a_C=k-V\inner{f(q_C)}{f(x_0)},
+    \qquad G_C(x)=V\inner{f(q_C)}{f(x)}+a_C.
+\end{equation}
+Then $|G_C(x)-H_C(x)|<2V\delta$ for every $x\in S$.
+For $c\in C$, if $D=C\setminus\{c\}$ is also queried and satisfies the same hypotheses on $S$ with the same $V,\delta$, define $G_D$ using $|D|$ in place of $k$ and the same reference $x_0\in P_C\subseteq P_D$.
+Then $G_C-G_D$ affinely recovers $h_c$, and hence its underlying attribute, with error $4V\delta$; the probe for $h_c$ is
+\begin{equation}
+\label{eq:app-probe}
+    b=V\big(f(q_C)-f(q_D)\big),
+    \qquad \beta=a_C-a_D.
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+For $x\in N_C$, $G_C(x)-H_C(x)=y_C(x)-VM_C(x_0,x)$ has magnitude below $V\delta$ by the loss assumption.
+For $x\in P_C$, choose $n\in N_C$ and subtract the controlled margins $M_C(x,n)$ and $M_C(x_0,n)$.
+Their targets agree, giving $|G_C(x)-H_C(x)|=V|M_C(x,n)-M_C(x_0,n)|<2V\delta$.
+Applying the same argument to $D$ and using $H_C-H_D=h_c$ gives
+\begin{equation}
+    |(G_C-G_D)(x)-h_c(x)|
+    \le |G_C(x)-H_C(x)|+|G_D(x)-H_D(x)|<4V\delta.
+\end{equation}
+\end{proof}
+
+At fixed $\delta$, the recovery bound $4V\delta$ grows linearly with $V$; zero loss gives exact recovery.
+
+To compare binary and count supervision within Margin-MSE, we use the same queries and comparisons with binary target $1$ for every positive--negative pair.
+
+\begin{proposition}[Binary Margin-MSE can discard attributes]
+\label{prop:binary}
+There are unit embeddings and a query pair $C=\{c_1,c_2\}$, $D=\{c_1\}$, both conditions positive, with zero binary Margin-MSE loss
+\begin{equation}
+    \mathcal{L}_{\mathrm{bin}}(q_C,p,n)
+    =\big(M_C(p,n)-1\big)^2
+\end{equation}
+on every positive--negative pair for both queries, although every affine probe for $z_2$ has maximum error at least $1/2$ on the document set.
+\end{proposition}
+
+\begin{proof}
+Take one document for each $(z_1,z_2)\in\{0,1\}^2$ and choose $f(q_C)=e_1$, $f(q_D)=e_2$ in $\mathbb{R}^3$, with
+\begin{equation}
+    \begin{array}{c|c}
+        (z_1,z_2)&f(x)\\ \hline
+        (0,0)&(-\tfrac12,-\tfrac12,\tfrac{1}{\sqrt2})\\[2pt]
+        (0,1)&(-\tfrac12,-\tfrac12,\tfrac{1}{\sqrt2})\\[2pt]
+        (1,0)&(-\tfrac12,\tfrac12,\tfrac{1}{\sqrt2})\\[2pt]
+        (1,1)&(\tfrac12,\tfrac12,\tfrac{1}{\sqrt2}).
+    \end{array}
+\end{equation}
+All vectors have unit norm and give margin $1$ on every required pair.
+Any probe assigns the same value to $(0,0)$ and $(0,1)$, so one of its errors for $z_2$ is at least $1/2$.
+\end{proof}
+
+Using our \textsc{Gold} reweighting, on the other hand, $(0,0)$ and $(0,1)$ have different targets because they violate two conditions and one condition of $C$, respectively.
+Per Theorem~\ref{thm:back}, sufficiently small loss on these two queries implies that $z_2$ is approximately recoverable by an affine probe, even without a query for $z_2$ alone.
+% Theorem~\ref{thm:back} shows that uniformly small count loss on these two queries makes $z_2$ approximately recoverable, even without a query for $z_2$ alone.
+
+\subsection{Capacity with Unit Embeddings}
+
+We adapt the approximately orthogonal construction of \citet{garg2026many} by applying one common scale and adding two coordinates.
+One coordinate normalizes the document embeddings; the other normalizes the query embeddings.
+
+\begin{corollary}[Capacity for cosine Margin-MSE]
+\label{cor:capacity}
+Let $m\ge2$, $k\ge1$, and $1\le k'\le m$ be integers, let $0<\epsilon\le1$, and suppose $z(x)\in\{0,1\}^m$ has at most $k'$ nonzero entries for every $x\in S$.
+For every $V\ge kk'$, there exist unit document and query embeddings in dimension
+\begin{equation}
+\label{eq:app-capacity}
+    d=O\!\left(\frac{k'^2}{\epsilon^2}\ln m\right)
+\end{equation}
+such that every attribute is affinely recovered with error $\epsilon$ on $S$, and every query with $1\le|C|\le k$, allowing positive and negated conditions, has $\mathcal{L}(q_C,p,n)<(2k\epsilon/V)^2$ for every $(p,n)\in P_C\times N_C$.
+\end{corollary}
+
+\begin{proof}
+Set $\mu=\epsilon/k'$.
+Lemma~5 of the cited work constructs $m$ unit vectors $a_i\in\mathbb{R}^{d_0}$ with $|\inner{a_i}{a_j}|<\mu$ for $i\ne j$, using $d_0=O(\mu^{-2}\ln m)$ coordinates.
+Here $d_0$ is the dimension before the two normalization coordinates are added; put $A=[a_1\ \cdots\ a_m]$.
+Since $\|Az(x)\|\le k'$, define document embeddings and attribute probes in $\mathbb{R}^{d_0+2}$ by
+\begin{equation}
+\label{eq:app-capacity-padding}
+    f(x)=\left(\frac{Az(x)}{k'},\sqrt{1-\frac{\|Az(x)\|^2}{k'^2}},0\right),
+    \qquad \widetilde b_i=(k'a_i,0,0).
+\end{equation}
+Every $f(x)$ has unit norm, including when $z(x)=0$, and the added coordinates contribute nothing to probe outputs.
+Since each column has unit norm and distinct columns have inner products bounded in magnitude by $\mu$, we have
+\begin{equation}
+    \left|\inner{\widetilde b_i}{f(x)}-z_i(x)\right|
+    =\left|\sum_{j\ne i}z_j(x)\inner{a_i}{a_j}\right|<k'\mu=\epsilon.
+\end{equation}
+Project $\widetilde b_i$ onto the document span $U$ to obtain $b_i$; this preserves all probe outputs and gives $\|b_i\|\le k'$.
+The last coordinate of every document is zero, so $U$ is a proper subspace.
+Positive and negated conditions use $(b_i,0)$ and $(-b_i,1)$, respectively, giving
+\begin{equation}
+    \left\|\sum_{c\in C}b_c\right\|\le |C|k'\le kk'\le V.
+\end{equation}
+Theorem~\ref{thm:forward} therefore supplies unit queries with loss below $(2|C|\epsilon/V)^2\le(2k\epsilon/V)^2$.
+Substituting $\mu=\epsilon/k'$ into the construction's dimension bound gives $d_0=O(k'^2\epsilon^{-2}\ln m)$.
+The two added coordinates change this by an additive constant, so $d=d_0+2=O(k'^2\epsilon^{-2}\ln m)$.
+\end{proof}
 
 \end{document}

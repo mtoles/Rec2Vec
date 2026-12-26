@@ -1,0 +1,17 @@
+\begin{tabular}{@{}lllllll@{}}
+\hline
+Loss & Recall@1 & Recall@5 & Recall@10 & \shortstack[l]{Relevance\\Monotonicity} & \shortstack[l]{Complete\\Ordering} & NDCG@11 \\
+\hline
+InfoNCE & 79.2 & 88.9 & 91.5 & 79.7 & 11.5 & 98.8 \\[2pt]
+InfoNCE-GOLD & \textbf{90.5} {\scriptsize (+11.2)} & 97.6 {\scriptsize (+8.7)} & 99.1 {\scriptsize (+7.6)} & 84.8 {\scriptsize (+5.1)} & 21.9 {\scriptsize (+10.4)} & 99.4 {\scriptsize (+0.6)} \\[2pt]
+MSE & 78.3 & 89.0 & 91.3 & 81.0 & 11.5 & 98.9 \\[2pt]
+MSE-GOLD & 89.4 {\scriptsize (+11.1)} & \textbf{99.2} {\scriptsize (+10.2)} & \textbf{99.9} {\scriptsize (+8.7)} & 89.6 {\scriptsize (+8.6)} & 36.4 {\scriptsize (+24.9)} & 99.5 {\scriptsize (+0.6)} \\[2pt]
+SigLIP & 73.4 & 85.3 & 88.7 & 78.7 & 10.8 & 98.5 \\[2pt]
+SigLIP-GOLD & 86.5 {\scriptsize (+13.1)} & 98.7 {\scriptsize (+13.4)} & 99.6 {\scriptsize (+10.9)} & 88.1 {\scriptsize (+9.5)} & 31.8 {\scriptsize (+21.0)} & 99.3 {\scriptsize (+0.8)} \\[2pt]
+\hline
+CoSENT & 83.4 & 93.7 & 95.4 & 76.6 & 7.8 & 98.2 \\[2pt]
+ARM & 64.1 & 76.3 & 80.1 & 73.0 & 5.4 & 97.7 \\[2pt]
+LambdaLoss2++ & 35.4 & 47.1 & 51.6 & 89.5 & 37.5 & 99.6 \\[2pt]
+ListNet & 79.3 & 86.7 & 88.6 & \textbf{91.5} & \textbf{44.0} & \textbf{99.7} \\[2pt]
+\hline
+\end{tabular}
