@@ -21,7 +21,10 @@
 % Standard package includes
 \usepackage{times}
 \usepackage{latexsym}
-\usepackage{amsmath,dsfont}
+\usepackage{amsmath,amssymb,amsthm,dsfont}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
 \newcommand{\ind}[1]{\mathds{1}\!\left[#1\right]}
 \newcommand{\inner}[2]{\left\langle #1, #2 \right\rangle}
 
@@ -189,7 +192,7 @@ We present three instances of a general method for modifying loss functions to c
 Numerous training objectives have been proposed for dense retrieval.
 We choose Margin-MSE \citep{hofstatter2020improving}, SigLIP \citep{zhai2023sigmoid}, and InfoNCE \citep{oord2019representationlearningcontrastivepredictive} as our target loss functions based on their applicability to triple-supervised training and coverage of high-level loss strategy families.
 Margin-MSE regresses query-document pairs onto a fixed margin; SigLIP classifies in-batch pairs independently; InfoNCE scores each in-batch candidate against the others using a softmax function.
-We include their definitions in Appendix \ref{app:loss-functions} for reference.
+\red{Their definitions and graded variants are given in Section~\ref{sec:reweighting}.}
 Because batch size affects SigLIP, and InfoNCE training dynamics through pairwise in-batch comparisons, we hold batch size constant across all runs.
 We also include the ranking-optimized loss strategies ListNet~\citep{cao2007learning}, LambdaLoss~\citep{wang2018lambdaloss}, and ARM~\citep{Gienapp_2025} as baselines.
 
@@ -437,14 +440,17 @@ For a query $q_C$ with $k=|C|\ge1$ conditions, define
 \end{equation}
 Write $P_C=\{x\in S:H_C(x)=k\}$ and $N_C=S\setminus P_C$.
 For $p\in P_C$ and $n\in N_C$, the target count is $y_C(n)=H_C(p)-H_C(n)$ and the cosine margin is
+\begingroup\color{red}
 \begin{equation}
 \label{eq:app-obj}
 \begin{aligned}
-    M_C(p,n)&=\operatorname{cos}(f(q_C),f(p))-\operatorname{cos}(f(q_C),f(n)) \\
-             &=\inner{f(q_C)}{f(p)-f(n)},
-    \qquad \mathcal{L}(q_C,p,n)=\big(M_C(p,n)-y_C(n)/V\big)^2.
+    M_C(p,n)&=\operatorname{cos}(f(q_C),f(p)) \\
+             &\quad-\operatorname{cos}(f(q_C),f(n)) \\
+             &=\inner{f(q_C)}{f(p)-f(n)}, \\
+    \mathcal{L}(q_C,p,n)&=\big(M_C(p,n)-y_C(n)/V\big)^2.
 \end{aligned}
 \end{equation}
+\endgroup
 The inner product is Euclidean; the equality uses unit embeddings and does not normalize the difference $f(p)-f(n)$.
 
 An affine probe $(b,\beta)$ recovers a function $h$ with error $\epsilon>0$ on $S$ if
@@ -463,12 +469,15 @@ Let $U=\operatorname{span}\{f(x):x\in S\}$ be a proper subspace of $\mathbb{R}^d
 Suppose every $h_c$, $c\in C$, has an affine probe $(b_c,\beta_c)$ with error $\epsilon>0$ on $S$ and $b_c\in U$, and put $u=\sum_{c\in C}b_c$.
 Using the attribute probes above, $u$ is their signed sum: required attributes contribute $b_i$ and forbidden attributes contribute $-b_i$.
 If $V\ge\|u\|$, the unit query
+\begingroup\color{red}
 \begin{equation}
 \label{eq:app-unitq}
-    f(q_C)=(u+w)/V,
-    \qquad w\perp U,
-    \qquad \|w\|^2=V^2-\|u\|^2
+\begin{gathered}
+    f(q_C)=(u+w)/V,\qquad w\perp U, \\
+    \|w\|^2=V^2-\|u\|^2
+\end{gathered}
 \end{equation}
+\endgroup
 attains $\mathcal{L}(q_C,p,n)<(2k\epsilon/V)^2$ for every $(p,n)\in P_C\times N_C$.
 \end{theorem}
 
@@ -488,11 +497,15 @@ Corollary~\ref{cor:capacity} below constructs document embeddings and probes sat
 \label{thm:back}
 Let $\delta>0$, suppose $P_C,N_C$ are nonempty, and assume $\mathcal{L}(q_C,p,n)<\delta^2$ for every $(p,n)\in P_C\times N_C$.
 Choose $x_0\in P_C$ and define
+\begingroup\color{red}
 \begin{equation}
 \label{eq:app-agg}
-    a_C=k-V\inner{f(q_C)}{f(x_0)},
-    \qquad G_C(x)=V\inner{f(q_C)}{f(x)}+a_C.
+\begin{aligned}
+    a_C&=k-V\inner{f(q_C)}{f(x_0)}, \\
+    G_C(x)&=V\inner{f(q_C)}{f(x)}+a_C.
+\end{aligned}
 \end{equation}
+\endgroup
 Then $|G_C(x)-H_C(x)|<2V\delta$ for every $x\in S$.
 For $c\in C$, if $D=C\setminus\{c\}$ is also queried and satisfies the same hypotheses on $S$ with the same $V,\delta$, define $G_D$ using $|D|$ in place of $k$ and the same reference $x_0\in P_C\subseteq P_D$.
 Then $G_C-G_D$ affinely recovers $h_c$, and hence its underlying attribute, with error $4V\delta$; the probe for $h_c$ is
@@ -508,10 +521,16 @@ For $x\in N_C$, $G_C(x)-H_C(x)=y_C(x)-VM_C(x_0,x)$ has magnitude below $V\delta$
 For $x\in P_C$, choose $n\in N_C$ and subtract the controlled margins $M_C(x,n)$ and $M_C(x_0,n)$.
 Their targets agree, giving $|G_C(x)-H_C(x)|=V|M_C(x,n)-M_C(x_0,n)|<2V\delta$.
 Applying the same argument to $D$ and using $H_C-H_D=h_c$ gives
+\begingroup\color{red}
 \begin{equation}
-    |(G_C-G_D)(x)-h_c(x)|
-    \le |G_C(x)-H_C(x)|+|G_D(x)-H_D(x)|<4V\delta.
+\begin{aligned}
+    &|(G_C-G_D)(x)-h_c(x)| \\
+    &\quad\le |G_C(x)-H_C(x)| \\
+    &\qquad+|G_D(x)-H_D(x)| \\
+    &\quad<4V\delta.
+\end{aligned}
 \end{equation}
+\endgroup
 \end{proof}
 
 At fixed $\delta$, the recovery bound $4V\delta$ grows linearly with $V$; zero loss gives exact recovery.
@@ -568,17 +587,26 @@ Set $\mu=\epsilon/k'$.
 Lemma~5 of the cited work constructs $m$ unit vectors $a_i\in\mathbb{R}^{d_0}$ with $|\inner{a_i}{a_j}|<\mu$ for $i\ne j$, using $d_0=O(\mu^{-2}\ln m)$ coordinates.
 Here $d_0$ is the dimension before the two normalization coordinates are added; put $A=[a_1\ \cdots\ a_m]$.
 Since $\|Az(x)\|\le k'$, define document embeddings and attribute probes in $\mathbb{R}^{d_0+2}$ by
+\begingroup\color{red}
 \begin{equation}
 \label{eq:app-capacity-padding}
-    f(x)=\left(\frac{Az(x)}{k'},\sqrt{1-\frac{\|Az(x)\|^2}{k'^2}},0\right),
-    \qquad \widetilde b_i=(k'a_i,0,0).
+\begin{gathered}
+    f(x)=\left(\frac{Az(x)}{k'},\sqrt{1-\frac{\|Az(x)\|^2}{k'^2}},0\right), \\
+    \widetilde b_i=(k'a_i,0,0).
+\end{gathered}
 \end{equation}
+\endgroup
 Every $f(x)$ has unit norm, including when $z(x)=0$, and the added coordinates contribute nothing to probe outputs.
 Since each column has unit norm and distinct columns have inner products bounded in magnitude by $\mu$, we have
+\begingroup\color{red}
 \begin{equation}
-    \left|\inner{\widetilde b_i}{f(x)}-z_i(x)\right|
-    =\left|\sum_{j\ne i}z_j(x)\inner{a_i}{a_j}\right|<k'\mu=\epsilon.
+\begin{aligned}
+    &\left|\inner{\widetilde b_i}{f(x)}-z_i(x)\right| \\
+    &\quad=\left|\sum_{j\ne i}z_j(x)\inner{a_i}{a_j}\right| \\
+    &\quad<k'\mu=\epsilon.
+\end{aligned}
 \end{equation}
+\endgroup
 Project $\widetilde b_i$ onto the document span $U$ to obtain $b_i$; this preserves all probe outputs and gives $\|b_i\|\le k'$.
 The last coordinate of every document is zero, so $U$ is a proper subspace.
 Positive and negated conditions use $(b_i,0)$ and $(-b_i,1)$, respectively, giving

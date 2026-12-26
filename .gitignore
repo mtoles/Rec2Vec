@@ -31,3 +31,16 @@ claude.md
 
 __pycache__/
 *.pyc
+
+# Generated analysis outputs and archived snapshots
+/analysis/figs/
+/analysis/cluster/
+/analysis/migrations/
+/analysis/old/
+/analysis/v12_validation/
+/analysis/experiments/infonce-variants/*.before
+/safety/core_results_runs/
+/safety/core_results_audit/
+/safety/old/
+/paper-1/figs/
+/human_study/*_backfill.xlsx
